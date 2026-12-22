@@ -36,6 +36,7 @@ inline std::string tokenTypeName(TokenType type) {
     case TokenType::K_EMIT: return "emit";
     case TokenType::K_CRAFT: return "craft";
     case TokenType::K_NEARBY: return "nearby";
+    case TokenType::K_SCRIPT: return "script";
     case TokenType::K_EXPR: return "expr";
     case TokenType::K_VAR: return "var";
     case TokenType::K_LIST: return "list";

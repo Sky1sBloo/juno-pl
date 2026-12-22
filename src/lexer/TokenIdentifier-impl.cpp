@@ -46,6 +46,7 @@ std::unordered_map<std::string, TokenType, string_hash, std::equal_to<>>
         {"do", TokenType::K_DO},           {"expr", TokenType::K_EXPR},
         {"on", TokenType::K_ON},           {"emit", TokenType::K_EMIT},
         {"craft", TokenType::K_CRAFT},     {"nearby", TokenType::K_NEARBY},
+        {"script", TokenType::K_SCRIPT},
         {"var", TokenType::K_VAR},         {"list", TokenType::K_LIST},
         {"inline", TokenType::K_INLINE},   {"true", TokenType::TRUE},
         {"false", TokenType::FALSE},       {"receive", TokenType::K_RECEIVE}};

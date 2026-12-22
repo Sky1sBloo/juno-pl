@@ -143,14 +143,17 @@ std::optional<ExpressionHandle> Parser::parsePrimaryExpression() {
             if (!mTokens->empty() && mTokens->current().type == TokenType::OP_PAR_OP) {
                 mTokens->advance();
                 std::vector<ExpressionHandle> params;
-                if (mTokens->current().type != TokenType::OP_PAR_CLO) {
-                    while (true) {
+                if (!mTokens->empty() &&
+                    mTokens->current().type != TokenType::OP_PAR_CLO) {
+                    while (!mTokens->empty() &&
+                           mTokens->current().type != TokenType::OP_PAR_CLO) {
                         auto param = parseTernaryExpression();
                         if (!param) {
                             return std::nullopt;
                         }
                         params.push_back(std::move(param.value()));
-                        if (mTokens->current().type == TokenType::OP_COMMA) {
+                        if (!mTokens->empty() &&
+                            mTokens->current().type == TokenType::OP_COMMA) {
                             mTokens->advance();
                             continue;
                         }
@@ -172,14 +175,17 @@ std::optional<ExpressionHandle> Parser::parsePrimaryExpression() {
         if (!mTokens->empty() && mTokens->current().type == TokenType::OP_PAR_OP) {
             mTokens->advance();
             std::vector<ExpressionHandle> params;
-            if (mTokens->current().type != TokenType::OP_PAR_CLO) {
-                while (true) {
+            if (!mTokens->empty() &&
+                mTokens->current().type != TokenType::OP_PAR_CLO) {
+                while (!mTokens->empty() &&
+                       mTokens->current().type != TokenType::OP_PAR_CLO) {
                     auto param = parseTernaryExpression();
                     if (!param) {
                         return std::nullopt;
                     }
                     params.push_back(std::move(param.value()));
-                    if (mTokens->current().type == TokenType::OP_COMMA) {
+                    if (!mTokens->empty() &&
+                        mTokens->current().type == TokenType::OP_COMMA) {
                         mTokens->advance();
                         continue;
                     }

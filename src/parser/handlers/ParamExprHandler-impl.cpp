@@ -18,7 +18,7 @@ Parser::parseParamExpr(TokenList &tokens) {
     }
 
     std::vector<ExpressionHandle> paramValues;
-    while (mTokens->current().type != TokenType::OP_PAR_CLO) {
+    while (!mTokens->empty() && mTokens->current().type != TokenType::OP_PAR_CLO) {
         auto value = parseExpression(tokens);
         if (!value) {
             recoverTo(TokenType::OP_SEMICOLON);
@@ -33,6 +33,10 @@ Parser::parseParamExpr(TokenList &tokens) {
         } else if (currentToken.type == TokenType::OP_PAR_CLO) {
             break;
         } else {
+            if (mTokens->empty()) {
+                mErrors.emplace_back(ParserError::EmptyTokenList(TokenType::OP_PAR_CLO));
+                return std::nullopt;
+            }
             mErrors.emplace_back(ParserError::UnexpectedToken(
                 mTokens->current(),
                 {TokenType::OP_COMMA, TokenType::OP_PAR_CLO}));

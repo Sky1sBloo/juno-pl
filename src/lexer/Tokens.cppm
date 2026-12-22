@@ -33,6 +33,7 @@ export enum class TokenType {
     K_EMIT,
     K_CRAFT,
     K_NEARBY,
+    K_SCRIPT,
     K_EXPR,
     K_VAR,
     K_LIST,
@@ -65,7 +66,8 @@ export enum class TokenType {
     OP_COMP_GREATER_EQ,
     OP_COMP_LESS_EQ,
     OP_QUESTION,
-    UNKNOWN
+    END_OF_FILE,
+    UNKNOWN,
 };
 export struct Token {
     TokenType type;
@@ -73,10 +75,16 @@ export struct Token {
     int line;
     int colStart;
     int colEnd;
+
     Token(TokenType type, const std::string &value = "", int line = -1,
           int colStart = -1, int colEnd = -1)
         : type(type), value(value), line(line), colStart(colStart),
           colEnd(colEnd) {}
+
+    static const Token &eof() {
+        static const Token eofToken{TokenType::END_OF_FILE, ""};
+        return eofToken;
+    }
 };
 
 /**
@@ -94,11 +102,13 @@ export class TokenList {
     }
     const Token &at(std::size_t pos) const { return mTokens.at(pos); }
 
-    const Token &current() const { return mTokens.at(idx); }
+    const Token &current() const {
+        return empty() ? Token::eof() : mTokens[idx];
+    }
     std::span<const Token> remaining() const {
         return {mTokens.begin() + idx, mTokens.end()};
     }
-    void advance() { idx++; }
+    void advance() { idx += idx < mTokens.size(); }
 
     bool empty() const { return idx >= mTokens.size(); }
     std::size_t size() const { return mTokens.size(); }

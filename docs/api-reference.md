@@ -22,9 +22,29 @@ Tokenizes source text into a `TokenList`.
 | `tokens` | `TokenList` | The produced token stream. |
 | `errors` | `std::vector<LexerError>` | Any lexing errors encountered. |
 
+### `struct Token`
+
+Defined in `junopl.lexer.tokens`.
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `type` | `TokenType` | Token kind, including keywords (`program`, `import`, `script`, ...), operators, and `END_OF_FILE`. |
+| `value` | `std::string` | Lexeme text (quotes stripped for string tokens). |
+| `line` | `int` | 0-based source line. |
+| `colStart`, `colEnd` | `int` | 0-based source columns. |
+| `static const Token& eof()` | | Returns the shared `END_OF_FILE` sentinel (`line`/`colStart`/`colEnd` are `-1`). |
+
 ### `struct TokenList`
 
 A vector of `Token` values. Defined in `junopl.lexer.tokens`.
+
+| Function | Description |
+|----------|-------------|
+| `const Token& current() const` | Returns the token at the cursor, or `Token::eof()` when the list is exhausted. |
+| `void advance()` | Moves the cursor forward one token, clamped at the end of the list. |
+| `bool empty() const` | True when the cursor is at or past the end of the list. |
+| `std::span<const Token> remaining() const` | Tokens from the cursor to the end. |
+| `const Token& at(std::size_t pos) const` | Bounds-checked indexed access. |
 
 ## junopl.filehandler — File I/O abstraction
 

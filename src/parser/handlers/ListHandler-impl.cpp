@@ -43,8 +43,8 @@ std::optional<ListDeclaration> Parser::parseListDeclaration(TokenList &tokens) {
         return std::nullopt;
     }
 
-    if (mTokens->current().type != TokenType::OP_BRAC_CLO) {
-        while (true) {
+    if (!mTokens->empty() && mTokens->current().type != TokenType::OP_BRAC_CLO) {
+        while (!mTokens->empty()) {
             auto value = parseExpression(tokens);
             if (!value) {
                 recoverTo(TokenType::OP_SEMICOLON);
