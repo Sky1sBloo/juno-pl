@@ -17,3 +17,4 @@ target_link_libraries(juno-pl-tests doctest juno-pl-lexer juno-pl-parser juno-pl
 add_subdirectory(parser)
 
 add_test(NAME juno-pl-tests COMMAND juno-pl-tests)
+set_tests_properties(juno-pl-tests PROPERTIES TIMEOUT 120)

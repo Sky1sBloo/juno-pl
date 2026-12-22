@@ -11,5 +11,6 @@ target_sources(juno-pl-tests PRIVATE
   Loop-tests.cpp
   Expression-tests.cpp
   ErrorRecovery-tests.cpp
+  PrefixTruncation-tests.cpp
   SourceLocation-tests.cpp)
 target_sources(juno-pl-tests PRIVATE Conditional-debug.cpp)
