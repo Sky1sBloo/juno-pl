@@ -257,6 +257,8 @@ emit message(a, b) to nearby;
 `to craft` — broadcast to the target craft
 `to nearby` — broadcast to all nearby crafts
 
+`script`, `craft`, and `nearby` are keywords and cannot be used as identifiers.
+
 ## Custom expressions
 
 ```

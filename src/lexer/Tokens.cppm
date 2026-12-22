@@ -33,6 +33,7 @@ export enum class TokenType {
     K_EMIT,
     K_CRAFT,
     K_NEARBY,
+    K_SCRIPT,
     K_EXPR,
     K_VAR,
     K_LIST,

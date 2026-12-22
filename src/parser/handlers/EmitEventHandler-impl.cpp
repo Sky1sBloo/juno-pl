@@ -52,26 +52,27 @@ std::optional<EmitEvent> Parser::parseEmitEvent(TokenList &tokens) {
     }
     mTokens->advance();
 
+    if (mTokens->empty()) {
+        mErrors.emplace_back(ParserError::EmptyTokenList({
+            TokenType::K_CRAFT, TokenType::K_NEARBY
+        }));
+    }
+
     EmitEvent::Options options;
     switch (mTokens->current().type) {
+    case TokenType::K_SCRIPT:
+        options = EmitEvent::Options::TO_SCRIPT;
+        break;
     case TokenType::K_CRAFT:
         options = EmitEvent::Options::TO_CRAFT;
         break;
     case TokenType::K_NEARBY:
         options = EmitEvent::Options::TO_NEARBY_CRAFTS;
         break;
-    case TokenType::IDENT:
-        // `to script` is only reachable as an identifier: the lexer knows
-        // craft and nearby as keywords but not script
-        if (mTokens->current().value == "script") {
-            options = EmitEvent::Options::TO_SCRIPT;
-            break;
-        }
-        [[fallthrough]];
     default:
         mErrors.emplace_back(ParserError::UnexpectedToken(
             mTokens->current(),
-            {TokenType::K_CRAFT, TokenType::K_NEARBY}));
+            {TokenType::K_SCRIPT, TokenType::K_CRAFT, TokenType::K_NEARBY}));
         recoverTo(TokenType::OP_SEMICOLON);
         return std::nullopt;
     }

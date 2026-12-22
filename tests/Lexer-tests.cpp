@@ -75,6 +75,19 @@ TEST_CASE("Identifier Test") {
         CHECK(output.tokens.at(1).type == JunoPL::TokenType::K_PROGRAM);
         CHECK(output.tokens.at(2).type == JunoPL::TokenType::K_IMPORT);
     }
+
+    SUBCASE("Script keyword") {
+        fileHandler.setSourceCode("to script craft nearby");
+        JunoPL::Lexer lexer;
+        JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
+
+        CHECK(output.errors.empty());
+        REQUIRE(output.tokens.size() == 4);
+        CHECK(output.tokens.at(0).type == JunoPL::TokenType::K_TO);
+        CHECK(output.tokens.at(1).type == JunoPL::TokenType::K_SCRIPT);
+        CHECK(output.tokens.at(2).type == JunoPL::TokenType::K_CRAFT);
+        CHECK(output.tokens.at(3).type == JunoPL::TokenType::K_NEARBY);
+    }
 }
 
 TEST_CASE("Lexer Operator Test") {
