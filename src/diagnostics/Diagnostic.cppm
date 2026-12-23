@@ -9,5 +9,7 @@ export struct Diagnostic {
     std::string message;
     SourceLocation loc;
     Severity severity = Severity::Error;
+    int fileId = -1;
+    std::string code = "";
 };
 }
