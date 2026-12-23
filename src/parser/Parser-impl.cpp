@@ -69,15 +69,26 @@ void Parser::pushError(ParserError error) {
     mErrors.emplace_back(std::move(error));
 }
 
-Parser::Output Parser::parse(TokenList &tokens) {
+Parser::Output Parser::parse(TokenList &tokens, int fileId) {
     mTokens = &tokens;
+    mFileId = fileId;
     mErrors.clear();
+
+    // Every error raised while parsing this token list belongs to the same
+    // file. Stamp them on the way out so the sub-parsers do not each need the
+    // file identity.
+    auto finish = [this](Output &output) {
+        for (auto &error : mErrors) {
+            error.setFileId(mFileId);
+        }
+        output.errors = std::move(mErrors);
+    };
 
     Output output;
     if (tokens.empty()) {
         mErrors.emplace_back(ParserError{ParserError::Type::EMPTY_TOKENS,
                                          "Parser received empty tokens"});
-        output.errors = std::move(mErrors);
+        finish(output);
         return output;
     }
 
@@ -93,7 +104,7 @@ Parser::Output Parser::parse(TokenList &tokens) {
         mErrors.emplace_back(ParserError::UnexpectedToken(
             tokens.current(), TokenType::K_PROGRAM));
         output.root = std::make_unique<RootNode>(std::move(root));
-        output.errors = std::move(mErrors);
+        finish(output);
         return output;
     }
 
@@ -156,7 +167,7 @@ Parser::Output Parser::parse(TokenList &tokens) {
     }
 
     output.root = std::make_unique<RootNode>(std::move(root));
-    output.errors = std::move(mErrors);
+    finish(output);
     return output;
 }
 

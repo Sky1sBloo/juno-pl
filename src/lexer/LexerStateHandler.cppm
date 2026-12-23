@@ -45,6 +45,9 @@ export class LexerStateHandler {
 
     void reset();
 
+    /** File identity stamped onto errors produced by this handler. */
+    void setFileId(int fileId);
+
     /**
     Handles specific character c and moves to a specific state.
     @returns LexerError if invalid character based on state
@@ -76,6 +79,7 @@ export class LexerStateHandler {
     States mState;
     int mLine;
     int mCol;
+    int mFileId = -1;
     bool isCharEOF; // used for eof cases
     Result createErrorResult(char c);
 

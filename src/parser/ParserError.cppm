@@ -4,6 +4,7 @@ module;
 export module junopl.parser.error;
 import junopl.lexer.tokens;
 import junopl.common.location;
+import junopl.diagnostics.diagnostic;
 
 namespace JunoPL {
 
@@ -74,18 +75,27 @@ inline std::string tokenTypeName(TokenType type) {
 export class ParserError {
   public:
     enum class Type { EMPTY_TOKENS, UNEXPECTED_TOKEN };
-    ParserError(Type type, const Token &token, const std::string &message)
-        : mType(type), mToken(token), mMessage(message) {}
+    ParserError(Type type, const Token &token, const std::string &message,
+                int fileId = -1)
+        : mFileId(fileId), mType(type), mToken(token), mMessage(message) {}
 
-    ParserError(Type type, const std::string &message)
-        : mType(type), mMessage(message), mToken(Token{TokenType::UNKNOWN}) {}
+    ParserError(Type type, const std::string &message, int fileId = -1)
+        : mFileId(fileId), mType(type), mToken(Token{TokenType::UNKNOWN}),
+          mMessage(message) {}
 
     Type type() const { return mType; }
     const Token &token() const { return mToken; }
     const std::string &message() const { return mMessage; }
+    int fileId() const { return mFileId; }
+    void setFileId(int fileId) { mFileId = fileId; }
 
     SourceLocation location() const {
         return SourceLocation{mToken.line, mToken.colStart, mToken.colEnd};
+    }
+
+    Diagnostic toDiagnostic() const {
+        return Diagnostic{mMessage, location(), Diagnostic::Severity::Error,
+                          mFileId};
     }
 
     static ParserError EmptyTokenList() {
@@ -162,6 +172,7 @@ export class ParserError {
     }
 
   private:
+    int mFileId;
     Type mType;
     Token mToken;
     std::string mMessage;

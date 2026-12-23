@@ -20,7 +20,7 @@ export class Parser {
     };
 
   public:
-    Output parse(TokenList &tokens);
+    Output parse(TokenList &tokens, int fileId = -1);
 
     // Individual parse methods (public for testing and free function wrappers)
     std::optional<FunctionNode> parseFunction(TokenList &tokens);
@@ -47,6 +47,7 @@ export class Parser {
   private:
     TokenList *mTokens{nullptr};
     std::vector<ParserError> mErrors;
+    int mFileId = -1;
 
     std::optional<Token> expectToken(TokenType expectedType, bool advance = true);
     std::optional<Token> expectToken(std::initializer_list<TokenType> expectedTypes, bool advance = true);

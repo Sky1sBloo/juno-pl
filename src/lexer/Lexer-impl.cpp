@@ -6,11 +6,13 @@ import junopl.lexer.tokens.identifier;
 
 namespace JunoPL {
 Lexer::Lexer() : mStateHandler(), mLine(0), mCol(0), mColStart(0), mLexeme() {}
-Lexer::Output Lexer::tokenize(IFileHandler &fileHandler) {
+Lexer::Output Lexer::tokenize(IFileHandler &fileHandler, int fileId) {
     using StateResult = LexerStateHandler::Result;
     using StateAction = StateResult::Action;
 
     Output output;
+    mFileId = fileId;
+    mStateHandler.setFileId(fileId);
 
     reset();
     auto c = fileHandler.read();
@@ -76,7 +78,8 @@ Lexer::Output Lexer::tokenize(IFileHandler &fileHandler) {
     auto result = mStateHandler.handleEOF();
     switch (result.action) {
     case StateAction::CONTINUE:
-        output.errors.push_back(LexerError{LexerError::Type::UnclosedToken,
+        output.errors.push_back(LexerError{mFileId,
+                                           LexerError::Type::UnclosedToken,
                                            mLine, mCol,
                                            "Unclosed token on EOF"});
         break;

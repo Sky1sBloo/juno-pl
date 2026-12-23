@@ -19,7 +19,7 @@ class Lexer {
 
   public:
     Lexer();
-    Output tokenize(IFileHandler &fileHandler);
+    Output tokenize(IFileHandler &fileHandler, int fileId = -1);
     void reset();
 
   private:
@@ -31,6 +31,7 @@ class Lexer {
   private:
     LexerStateHandler mStateHandler;
 
+    int mFileId = -1;
     int mLine;
     int mCol;
     int mColStart;

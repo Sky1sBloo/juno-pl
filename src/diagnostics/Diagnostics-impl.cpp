@@ -64,6 +64,13 @@ void printDiagnostic(std::ostream &out, const std::filesystem::path &path,
     out << "\n";
 }
 
+void printDiagnostic(std::ostream &out, const std::filesystem::path &path,
+                     const SourceLines &sourceLines,
+                     const Diagnostic &diagnostic) {
+    printDiagnostic(out, path, sourceLines, diagnostic.severity,
+                    diagnostic.loc, diagnostic.message);
+}
+
 void printFileError(std::ostream &out, const std::filesystem::path &path,
                     const FileHandlerError &error) {
     out << "error: cannot access file '" << path.string() << "': "

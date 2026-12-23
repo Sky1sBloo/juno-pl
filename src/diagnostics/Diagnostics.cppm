@@ -24,6 +24,11 @@ void printDiagnostic(std::ostream &out, const std::filesystem::path &path,
                      Diagnostic::Severity severity, const SourceLocation &loc,
                      const std::string &message);
 
+/** Print a structured diagnostic using its own severity and location. */
+void printDiagnostic(std::ostream &out, const std::filesystem::path &path,
+                     const SourceLines &sourceLines,
+                     const Diagnostic &diagnostic);
+
 void printFileError(std::ostream &out, const std::filesystem::path &path,
                     const FileHandlerError &error);
 } // namespace JunoPL

@@ -72,11 +72,8 @@ bool ModuleLoader::processModule(const fs::path &canonicalPath,
         if (!lexOutput.errors.empty()) {
             errors << "Lexer errors:\n";
             for (const auto &err : lexOutput.errors) {
-                SourceLocation loc{err.line(), err.column(),
-                                   err.column() + 1};
                 printDiagnostic(errors, canonicalPath, sourceLines,
-                                Diagnostic::Severity::Error, loc,
-                                err.message());
+                                err.toDiagnostic());
             }
             return false;
         }
@@ -87,8 +84,7 @@ bool ModuleLoader::processModule(const fs::path &canonicalPath,
             errors << "Parser errors:\n";
             for (const auto &err : output.errors) {
                 printDiagnostic(errors, canonicalPath, sourceLines,
-                                Diagnostic::Severity::Error, err.location(),
-                                err.message());
+                                err.toDiagnostic());
             }
             return false;
         }
