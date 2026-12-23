@@ -6,7 +6,7 @@ import junopl.lexer;
 import junopl.parser;
 import junopl.parser.nodes;
 import junopl.semantic;
-import junopl.semantic.diagnostic;
+import junopl.diagnostics.diagnostic;
 import junopl.tests.filehandler;
 
 namespace {

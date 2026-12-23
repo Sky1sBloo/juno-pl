@@ -7,7 +7,7 @@ module junopl.diagnostics;
 
 import junopl.common.location;
 import junopl.ifilehandler;
-import junopl.semantic.diagnostic;
+import junopl.diagnostics.diagnostic;
 
 namespace JunoPL {
 std::string severityLabel(Diagnostic::Severity severity) {

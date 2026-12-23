@@ -7,7 +7,7 @@ export module junopl.diagnostics;
 
 import junopl.common.location;
 import junopl.ifilehandler;
-import junopl.semantic.diagnostic;
+import junopl.diagnostics.diagnostic;
 
 export namespace JunoPL {
 using SourceLines = std::vector<std::string>;

@@ -1,6 +1,6 @@
 module;
 #include <string>
-export module junopl.semantic.diagnostic;
+export module junopl.diagnostics.diagnostic;
 import junopl.common.location;
 
 namespace JunoPL {

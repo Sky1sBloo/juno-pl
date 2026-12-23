@@ -4,8 +4,9 @@ target_sources(juno-pl-diagnostics
         FILE_SET CXX_MODULES
         FILES
             Diagnostics.cppm
+            Diagnostic.cppm
     PRIVATE
         Diagnostics-impl.cpp
         )
-target_link_libraries(juno-pl-diagnostics PRIVATE juno-pl-common juno-pl-file-handler juno-pl-semantic-analyzer)
+target_link_libraries(juno-pl-diagnostics PRIVATE juno-pl-common juno-pl-file-handler)
 target_compile_features(juno-pl-diagnostics PUBLIC cxx_std_23)
