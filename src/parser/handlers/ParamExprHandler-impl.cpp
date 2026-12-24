@@ -34,10 +34,10 @@ Parser::parseParamExpr(TokenList &tokens) {
             break;
         } else {
             if (mTokens->empty()) {
-                mErrors.emplace_back(ParserError::EmptyTokenList(TokenType::OP_PAR_CLO));
+                pushError(ParserError::EmptyTokenList(TokenType::OP_PAR_CLO));
                 return std::nullopt;
             }
-            mErrors.emplace_back(ParserError::UnexpectedToken(
+            pushError(ParserError::UnexpectedToken(
                 mTokens->current(),
                 {TokenType::OP_COMMA, TokenType::OP_PAR_CLO}));
             recoverTo(TokenType::OP_SEMICOLON);

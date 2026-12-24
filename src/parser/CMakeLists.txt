@@ -22,5 +22,5 @@ target_sources(
     handlers/EmitEventHandler-impl.cpp)
 
 add_subdirectory(nodes)
-target_link_libraries(juno-pl-parser PRIVATE juno-pl-lexer juno-pl-parse-nodes)
+target_link_libraries(juno-pl-parser PRIVATE juno-pl-lexer juno-pl-parse-nodes juno-pl-diagnostics)
 target_compile_features(juno-pl-parser PUBLIC cxx_std_23)

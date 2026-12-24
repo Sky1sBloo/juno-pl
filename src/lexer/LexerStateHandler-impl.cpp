@@ -11,6 +11,8 @@ LexerStateHandler::LexerStateHandler()
 
 void LexerStateHandler::reset() { mState = States::START; }
 
+void LexerStateHandler::setFileId(int fileId) { mFileId = fileId; }
+
 LexerStateHandler::Result LexerStateHandler::handle(char c, int line, int col) {
     mLine = line;
     mCol = col;
@@ -50,8 +52,8 @@ LexerStateHandler::Result LexerStateHandler::handleEOF() {
 
 LexerStateHandler::Result LexerStateHandler::createErrorResult(char c) {
     mState = States::UNKNOWN;
-    return Result::Error(LexerError{LexerError::Type::InvalidCharacter, mLine,
-                                    mCol,
+    return Result::Error(LexerError{mFileId, LexerError::Type::InvalidCharacter,
+                                    mLine, mCol,
                                     "Invalid character: " + std::string{c}});
 }
 

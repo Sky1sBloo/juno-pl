@@ -1,6 +1,6 @@
 module;
 #include <string>
-export module junopl.semantic.diagnostic;
+export module junopl.diagnostics.diagnostic;
 import junopl.common.location;
 
 namespace JunoPL {
@@ -9,5 +9,7 @@ export struct Diagnostic {
     std::string message;
     SourceLocation loc;
     Severity severity = Severity::Error;
+    int fileId = -1;
+    std::string code = "";
 };
 }

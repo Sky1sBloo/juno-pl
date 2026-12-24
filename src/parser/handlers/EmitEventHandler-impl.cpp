@@ -53,7 +53,7 @@ std::optional<EmitEvent> Parser::parseEmitEvent(TokenList &tokens) {
     mTokens->advance();
 
     if (mTokens->empty()) {
-        mErrors.emplace_back(ParserError::EmptyTokenList({
+        pushError(ParserError::EmptyTokenList({
             TokenType::K_CRAFT, TokenType::K_NEARBY
         }));
     }
@@ -70,7 +70,7 @@ std::optional<EmitEvent> Parser::parseEmitEvent(TokenList &tokens) {
         options = EmitEvent::Options::TO_NEARBY_CRAFTS;
         break;
     default:
-        mErrors.emplace_back(ParserError::UnexpectedToken(
+        pushError(ParserError::UnexpectedToken(
             mTokens->current(),
             {TokenType::K_SCRIPT, TokenType::K_CRAFT, TokenType::K_NEARBY}));
         recoverTo(TokenType::OP_SEMICOLON);

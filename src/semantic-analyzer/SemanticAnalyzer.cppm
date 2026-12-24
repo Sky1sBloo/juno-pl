@@ -8,7 +8,7 @@ import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
 import junopl.parser.nodes.expressions;
 import junopl.semantic.symbols;
-import junopl.semantic.diagnostic;
+import junopl.diagnostics.diagnostic;
 import junopl.common.location;
 import junopl.stl;
 namespace JunoPL {

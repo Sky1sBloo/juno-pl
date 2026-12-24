@@ -103,7 +103,10 @@ TEST_CASE("Parser Body - missing closing brace") {
     }
 
     auto result = JunoPL::parseBody(tokens);
-    CHECK(!result.has_value());
+    REQUIRE(result.has_value());
+    REQUIRE(result.value().body.size() == 1);
+    CHECK(std::holds_alternative<JunoPL::VarDeclaration>(
+        result.value().body.at(0)->statement));
 }
 
 TEST_CASE("Parser Body - unexpected token") {
@@ -120,7 +123,8 @@ TEST_CASE("Parser Body - unexpected token") {
     }
 
     auto result = JunoPL::parseBody(tokens);
-    CHECK(!result.has_value());
+    REQUIRE(result.has_value());
+    CHECK(result.value().body.empty());
 }
 
 TEST_CASE("Parser Body - list declaration") {

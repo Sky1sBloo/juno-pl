@@ -62,7 +62,7 @@ std::optional<ListDeclaration> Parser::parseListDeclaration(TokenList &tokens) {
                 break;
             }
 
-            mErrors.emplace_back(ParserError::UnexpectedToken(
+            pushError(ParserError::UnexpectedToken(
                 mTokens->current(),
                 {TokenType::OP_COMMA, TokenType::OP_BRAC_CLO}));
             recoverTo(TokenType::OP_SEMICOLON);

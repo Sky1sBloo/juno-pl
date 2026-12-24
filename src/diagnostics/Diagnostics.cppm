@@ -2,15 +2,14 @@ module;
 #include <filesystem>
 #include <ostream>
 #include <string>
-#include <vector>
 export module junopl.diagnostics;
 
 import junopl.common.location;
 import junopl.ifilehandler;
-import junopl.semantic.diagnostic;
+import junopl.diagnostics.diagnostic;
+export import junopl.diagnostics.sourcefile;
 
 export namespace JunoPL {
-using SourceLines = std::vector<std::string>;
 
 std::string severityLabel(Diagnostic::Severity severity);
 
@@ -23,6 +22,11 @@ void printDiagnostic(std::ostream &out, const std::filesystem::path &path,
                      const SourceLines &sourceLines,
                      Diagnostic::Severity severity, const SourceLocation &loc,
                      const std::string &message);
+
+/** Print a structured diagnostic using its own severity and location. */
+void printDiagnostic(std::ostream &out, const std::filesystem::path &path,
+                     const SourceLines &sourceLines,
+                     const Diagnostic &diagnostic);
 
 void printFileError(std::ostream &out, const std::filesystem::path &path,
                     const FileHandlerError &error);
