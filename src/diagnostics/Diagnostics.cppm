@@ -8,9 +8,9 @@ export module junopl.diagnostics;
 import junopl.common.location;
 import junopl.ifilehandler;
 import junopl.diagnostics.diagnostic;
+import junopl.diagnostics.sourcefile;
 
 export namespace JunoPL {
-using SourceLines = std::vector<std::string>;
 
 std::string severityLabel(Diagnostic::Severity severity);
 

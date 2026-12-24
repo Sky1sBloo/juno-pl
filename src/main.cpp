@@ -16,6 +16,7 @@ import junopl.parser.nodes;
 import junopl.projectgenerator;
 import junopl.semantic;
 import junopl.diagnostics.diagnostic;
+import junopl.diagnostics.sourcefile;
 
 namespace fs = std::filesystem;
 
