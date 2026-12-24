@@ -151,6 +151,118 @@ TEST_CASE("Error Recovery - unqualified call statement missing do") {
     CHECK(message.find("do Game(5)") != std::string::npos);
 }
 
+namespace {
+bool hasEventVariable(const JunoPL::EventNode &event,
+                      const std::string &name) {
+    for (const auto &stmt : event.body.body) {
+        if (std::holds_alternative<JunoPL::VarDeclaration>(stmt->statement)) {
+            const auto &var = std::get<JunoPL::VarDeclaration>(stmt->statement);
+            if (var.identifier == name) return true;
+        }
+    }
+    return false;
+}
+} // namespace
+
+TEST_CASE("Error Recovery - partial body on missing closing brace") {
+    JunoPL::Tests::FileHandlerTest fileHandler;
+    fileHandler.setSourceCode("program test; on start() { var a = 1;");
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(fileHandler);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens);
+
+    CHECK(!parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+    REQUIRE(parseOutput.root->body.size() == 1);
+
+    const auto &event = std::get<JunoPL::EventNode>(parseOutput.root->body.at(0));
+    CHECK(hasEventVariable(event, "a"));
+}
+
+TEST_CASE("Error Recovery - missing semicolon before closing brace") {
+    JunoPL::Tests::FileHandlerTest fileHandler;
+    fileHandler.setSourceCode("program test; on start() { var a = 1; var b = 2 } "
+                              "on stop() { }");
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(fileHandler);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens);
+
+    CHECK(!parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+    REQUIRE(parseOutput.root->body.size() == 2);
+
+    const auto &startEvent =
+        std::get<JunoPL::EventNode>(parseOutput.root->body.at(0));
+    CHECK(hasEventVariable(startEvent, "a"));
+    CHECK(std::holds_alternative<JunoPL::EventNode>(
+        parseOutput.root->body.at(1)));
+}
+
+TEST_CASE("Error Recovery - missing semicolon before next statement") {
+    JunoPL::Tests::FileHandlerTest fileHandler;
+    fileHandler
+        .setSourceCode("program test; on start() { var a = 1 var b = 2; }");
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(fileHandler);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens);
+
+    CHECK(!parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+    REQUIRE(parseOutput.root->body.size() == 1);
+
+    const auto &event = std::get<JunoPL::EventNode>(parseOutput.root->body.at(0));
+    CHECK(hasEventVariable(event, "b"));
+}
+
+TEST_CASE("Error Recovery - suppress cascading errors per statement") {
+    JunoPL::Tests::FileHandlerTest fileHandler;
+    fileHandler.setSourceCode("program test; on start() { var x = ; var y = ; }");
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(fileHandler);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens);
+
+    CHECK(parseOutput.errors.size() == 2);
+    REQUIRE(parseOutput.root);
+    REQUIRE(parseOutput.root->body.size() == 1);
+
+    const auto &event = std::get<JunoPL::EventNode>(parseOutput.root->body.at(0));
+    CHECK(event.body.body.empty());
+}
+
+TEST_CASE("Error Recovery - progress on stray tokens") {
+    JunoPL::Tests::FileHandlerTest fileHandler;
+    fileHandler.setSourceCode("program test; on start() { } }");
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(fileHandler);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens);
+
+    CHECK(parseOutput.errors.size() == 1);
+    REQUIRE(parseOutput.root);
+    REQUIRE(parseOutput.root->body.size() == 1);
+    CHECK(std::holds_alternative<JunoPL::EventNode>(
+        parseOutput.root->body.at(0)));
+}
+
 TEST_CASE("Error Recovery - bad expression in func call") {
     JunoPL::Tests::FileHandlerTest fileHandler;
     fileHandler.setSourceCode("program test; on start() { do doStuff(; var y = 2; }");

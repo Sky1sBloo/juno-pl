@@ -134,7 +134,7 @@ TEST_CASE("ModuleLoader keeps the partial AST when lexing fails") {
 
     REQUIRE(result.root);
     REQUIRE_FALSE(result.diagnostics.empty());
-    CHECK_FALSE(hasEventVariable(*result.root, "y"));
+    CHECK(hasEventVariable(*result.root, "y"));
     CHECK(result.diagnostics[0].message.find("Invalid character") !=
           std::string::npos);
     CHECK(result.diagnostics[0].fileId == 0);
