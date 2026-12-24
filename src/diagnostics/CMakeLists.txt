@@ -5,6 +5,7 @@ target_sources(juno-pl-diagnostics
         FILES
             Diagnostics.cppm
             Diagnostic.cppm
+            SourceFile.cppm
     PRIVATE
         Diagnostics-impl.cpp
         )
