@@ -2,7 +2,6 @@ module;
 #include <filesystem>
 #include <ostream>
 #include <string>
-#include <vector>
 export module junopl.diagnostics;
 
 import junopl.common.location;
