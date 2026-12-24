@@ -33,7 +33,7 @@ std::optional<std::vector<std::string>> Parser::parseParam(TokenList &tokens) {
         } else if (currentToken.type == TokenType::OP_PAR_CLO) {
             break;
         } else {
-            mErrors.emplace_back(ParserError::UnexpectedToken(
+            pushError(ParserError::UnexpectedToken(
                 mTokens->current(),
                 {TokenType::OP_COMMA, TokenType::OP_PAR_CLO}));
             recoverTo(TokenType::OP_PAR_CLO);

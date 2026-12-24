@@ -82,7 +82,7 @@ std::optional<UnaryOp::Operation> unaryOperationForToken(const Token &token) {
 
 std::optional<ExpressionHandle> Parser::parsePrimaryExpression() {
     if (mTokens->empty()) {
-        mErrors.emplace_back(ParserError::EmptyTokenList(TokenType::IDENT));
+        pushError(ParserError::EmptyTokenList(TokenType::IDENT));
         return std::nullopt;
     }
 
@@ -223,7 +223,7 @@ std::optional<ExpressionHandle> Parser::parsePrimaryExpression() {
         return expression;
     }
     default:
-        mErrors.emplace_back(ParserError::UnexpectedToken(
+        pushError(ParserError::UnexpectedToken(
             mTokens->current(), {TokenType::NUM, TokenType::STR, TokenType::TRUE,
                                 TokenType::FALSE, TokenType::IDENT,
                                 TokenType::OP_PAR_OP}));
@@ -233,7 +233,7 @@ std::optional<ExpressionHandle> Parser::parsePrimaryExpression() {
 
 std::optional<ExpressionHandle> Parser::parseUnaryExpression() {
     if (mTokens->empty()) {
-        mErrors.emplace_back(ParserError::EmptyTokenList(TokenType::IDENT));
+        pushError(ParserError::EmptyTokenList(TokenType::IDENT));
         return std::nullopt;
     }
 
@@ -243,7 +243,7 @@ std::optional<ExpressionHandle> Parser::parseUnaryExpression() {
         auto opToken = mTokens->current();
         auto operation = unaryOperationForToken(mTokens->current());
         if (!operation) {
-            mErrors.emplace_back(ParserError::UnexpectedToken(
+            pushError(ParserError::UnexpectedToken(
                 mTokens->current(), {TokenType::K_NOT, TokenType::OP_MINUS}));
             return std::nullopt;
         }
@@ -280,7 +280,7 @@ Parser::parseBinaryExpression(int minimumPrecedence) {
 
         auto operation = binaryOperationForToken(mTokens->current());
         if (!operation) {
-            mErrors.emplace_back(ParserError::UnexpectedToken(
+            pushError(ParserError::UnexpectedToken(
                 mTokens->current(),
                 {TokenType::OP_PLUS,        TokenType::OP_MINUS,
                  TokenType::OP_MULT,        TokenType::OP_DIVIDE,

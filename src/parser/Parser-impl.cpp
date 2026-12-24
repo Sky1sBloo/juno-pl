@@ -1,4 +1,5 @@
 module;
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -12,13 +13,13 @@ namespace JunoPL {
 
 std::optional<Token> Parser::expectToken(TokenType expectedType, bool advance) {
     if (mTokens->empty()) {
-        mErrors.emplace_back(ParserError::EmptyTokenList(expectedType));
+        pushError(ParserError::EmptyTokenList(expectedType));
         return std::nullopt;
     }
 
     Token token = mTokens->current();
     if (token.type != expectedType) {
-        mErrors.emplace_back(ParserError::UnexpectedToken(token, expectedType));
+        pushError(ParserError::UnexpectedToken(token, expectedType));
         return std::nullopt;
     }
 
@@ -32,7 +33,7 @@ std::optional<Token>
 Parser::expectToken(std::initializer_list<TokenType> expectedTypes,
                     bool advance) {
     if (mTokens->empty()) {
-        mErrors.emplace_back(ParserError::EmptyTokenList(expectedTypes));
+        pushError(ParserError::EmptyTokenList(expectedTypes));
         return std::nullopt;
     }
 
@@ -45,7 +46,7 @@ Parser::expectToken(std::initializer_list<TokenType> expectedTypes,
         }
     }
     if (!found) {
-        mErrors.emplace_back(ParserError::UnexpectedToken(token, expectedTypes));
+        pushError(ParserError::UnexpectedToken(token, expectedTypes));
         return std::nullopt;
     }
 
@@ -55,9 +56,62 @@ Parser::expectToken(std::initializer_list<TokenType> expectedTypes,
     return token;
 }
 
-void Parser::recoverTo(TokenType stopType) {
-    while (!mTokens->empty() && mTokens->current().type != stopType) {
+void Parser::recoverTo(TokenType stopType) { recoverTo({stopType}); }
+
+void Parser::recoverTo(std::initializer_list<TokenType> stopTypes) {
+    int braceDepth = 0;
+    while (!mTokens->empty()) {
+        TokenType type = mTokens->current().type;
+
+        if (type == TokenType::OP_CBRAC_OP) {
+            ++braceDepth;
+            mTokens->advance();
+            continue;
+        } else if (type == TokenType::OP_CBRAC_CLO) {
+            if (braceDepth > 0) {
+                --braceDepth;
+                mTokens->advance();
+                continue;
+            }
+            return;
+        }
+
+        if (braceDepth == 0) {
+            if (type == TokenType::OP_SEMICOLON) {
+                mTokens->advance();
+                return;
+            }
+            if (std::ranges::contains(stopTypes, type) ||
+                isStatementSyncKeyword(type)) {
+                return; // leave next statement/keyword for the caller
+            }
+        }
         mTokens->advance();
+    }
+}
+
+bool Parser::isStatementSyncKeyword(TokenType tokenType) {
+    switch (tokenType) {
+    case TokenType::K_VAR:
+    case TokenType::K_LIST:
+    case TokenType::K_DO:
+    case TokenType::K_IF:
+    case TokenType::K_ELIF:
+    case TokenType::K_ELSE:
+    case TokenType::K_EMIT:
+    case TokenType::K_REPEAT:
+    case TokenType::K_WHILE:
+    case TokenType::K_FOR:
+    case TokenType::K_BREAK:
+    case TokenType::K_INSTR:
+    case TokenType::K_ON:
+    case TokenType::K_EXPR:
+    case TokenType::K_RECEIVE:
+    case TokenType::K_IMPORT:
+    case TokenType::K_PROGRAM:
+        return true;
+    default:
+        return false;
     }
 }
 
@@ -66,13 +120,19 @@ SourceLocation Parser::locationOf(const Token &token) {
 }
 
 void Parser::pushError(ParserError error) {
+    if (mStatementHasError)
+        return;
+    mStatementHasError = true;
     mErrors.emplace_back(std::move(error));
 }
+
+void Parser::beginStatement() { mStatementHasError = false; }
 
 Parser::Output Parser::parse(TokenList &tokens, int fileId) {
     mTokens = &tokens;
     mFileId = fileId;
     mErrors.clear();
+    beginStatement();
 
     // Every error raised while parsing this token list belongs to the same
     // file. Stamp them on the way out so the sub-parsers do not each need the
@@ -86,8 +146,8 @@ Parser::Output Parser::parse(TokenList &tokens, int fileId) {
 
     Output output;
     if (tokens.empty()) {
-        mErrors.emplace_back(ParserError{ParserError::Type::EMPTY_TOKENS,
-                                         "Parser received empty tokens"});
+        pushError(ParserError{ParserError::Type::EMPTY_TOKENS,
+                              "Parser received empty tokens"});
         finish(output);
         return output;
     }
@@ -101,22 +161,30 @@ Parser::Output Parser::parse(TokenList &tokens, int fileId) {
             root.programName = programName.value();
         }
     } else {
-        mErrors.emplace_back(ParserError::UnexpectedToken(
-            tokens.current(), TokenType::K_PROGRAM));
+        pushError(ParserError::UnexpectedToken(tokens.current(),
+                                               TokenType::K_PROGRAM));
         output.root = std::make_unique<RootNode>(std::move(root));
         finish(output);
         return output;
     }
 
     // Parse imports
-    while (!mTokens->empty() && mTokens->current().type == TokenType::K_IMPORT) {
+    while (!mTokens->empty() &&
+           mTokens->current().type == TokenType::K_IMPORT) {
+        beginStatement();
+        const auto before = mTokens->remaining().size();
         if (auto importNode = handleImport()) {
             root.body.push_back(importNode.value());
+        }
+        if (!mTokens->empty() && mTokens->remaining().size() == before) {
+            mTokens->advance();
         }
     }
 
     // Parse root tokens
     while (!mTokens->empty()) {
+        beginStatement();
+        const auto before = mTokens->remaining().size();
         switch (mTokens->current().type) {
         case TokenType::K_INSTR: {
             if (auto instr = parseFunction(tokens)) {
@@ -155,14 +223,16 @@ Parser::Output Parser::parse(TokenList &tokens, int fileId) {
             break;
         }
         default: {
-            mErrors.emplace_back(ParserError::UnexpectedToken(
+            pushError(ParserError::UnexpectedToken(
                 mTokens->current(),
                 {TokenType::K_INSTR, TokenType::K_ON, TokenType::K_VAR,
                  TokenType::K_LIST, TokenType::K_EXPR}));
             recoverTo(TokenType::OP_SEMICOLON);
-            if (!mTokens->empty()) mTokens->advance();
             break;
         }
+        }
+        if (!mTokens->empty() && mTokens->remaining().size() == before) {
+            mTokens->advance();
         }
     }
 
@@ -248,8 +318,7 @@ std::optional<VarAssignment> Parser::parseVarAssignment(TokenList &tokens) {
         // the quotes around strings, so they are put back here.
         const int line = mTokens->current().line;
         for (const Token &token : mTokens->remaining()) {
-            if (token.line != line ||
-                token.type == TokenType::OP_SEMICOLON ||
+            if (token.line != line || token.type == TokenType::OP_SEMICOLON ||
                 token.type == TokenType::OP_CBRAC_CLO) {
                 break;
             }
@@ -262,7 +331,7 @@ std::optional<VarAssignment> Parser::parseVarAssignment(TokenList &tokens) {
                 call += '"';
             }
         }
-        mErrors.emplace_back(ParserError::MissingDo(*ident, call));
+        pushError(ParserError::MissingDo(*ident, call));
         recoverTo(TokenType::OP_SEMICOLON);
         return std::nullopt;
     }
@@ -277,12 +346,23 @@ std::optional<VarAssignment> Parser::parseVarAssignment(TokenList &tokens) {
     }
 
     switch (op->type) {
-    case TokenType::OP_EQUAL: node.op = VarAssignment::ASSIGN; break;
-    case TokenType::OP_PLUS_EQUAL: node.op = VarAssignment::PLUS_ASSIGN; break;
-    case TokenType::OP_MINUS_EQUAL: node.op = VarAssignment::MINUS_ASSIGN; break;
-    case TokenType::OP_MULT_EQUAL: node.op = VarAssignment::MULT_ASSIGN; break;
-    case TokenType::OP_DIVIDE_EQUAL: node.op = VarAssignment::DIVIDE_ASSIGN; break;
-    default: break;
+    case TokenType::OP_EQUAL:
+        node.op = VarAssignment::ASSIGN;
+        break;
+    case TokenType::OP_PLUS_EQUAL:
+        node.op = VarAssignment::PLUS_ASSIGN;
+        break;
+    case TokenType::OP_MINUS_EQUAL:
+        node.op = VarAssignment::MINUS_ASSIGN;
+        break;
+    case TokenType::OP_MULT_EQUAL:
+        node.op = VarAssignment::MULT_ASSIGN;
+        break;
+    case TokenType::OP_DIVIDE_EQUAL:
+        node.op = VarAssignment::DIVIDE_ASSIGN;
+        break;
+    default:
+        break;
     }
 
     auto value = parseExpression(tokens);
@@ -357,8 +437,7 @@ std::optional<BreakStatement> Parser::parseBreakStatement(TokenList &tokens) {
     return BreakStatement{locationOf(*breakToken)};
 }
 
-std::optional<ReceiveSocketNode>
-Parser::parseReceiveSocket(TokenList &tokens) {
+std::optional<ReceiveSocketNode> Parser::parseReceiveSocket(TokenList &tokens) {
     mTokens = &tokens;
 
     auto recvToken = expectToken(TokenType::K_RECEIVE);

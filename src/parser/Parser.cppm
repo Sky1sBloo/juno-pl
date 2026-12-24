@@ -47,13 +47,21 @@ export class Parser {
   private:
     TokenList *mTokens{nullptr};
     std::vector<ParserError> mErrors;
-    int mFileId = -1;
+    int mFileId{-1};
+    bool mStatementHasError{false};
 
     std::optional<Token> expectToken(TokenType expectedType, bool advance = true);
     std::optional<Token> expectToken(std::initializer_list<TokenType> expectedTypes, bool advance = true);
     static SourceLocation locationOf(const Token &token);
+
     void recoverTo(TokenType stopType);
+    void recoverTo(std::initializer_list<TokenType> stopTypes);
+    // keywords reliably mark the first statement or top level
+    // for recoverTo to not skip next statement
+    static bool isStatementSyncKeyword(TokenType tokenType);
+
     void pushError(ParserError error);
+    void beginStatement();
 
     std::optional<std::string> handleProgramName();
     std::optional<ImportNode> handleImport();
