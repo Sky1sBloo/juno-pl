@@ -7,7 +7,7 @@ export module junopl.diagnostics;
 import junopl.common.location;
 import junopl.ifilehandler;
 import junopl.diagnostics.diagnostic;
-import junopl.diagnostics.sourcefile;
+export import junopl.diagnostics.sourcefile;
 
 export namespace JunoPL {
 

@@ -157,34 +157,53 @@ int main(int argc, char *argv[]) {
 
     // Load the entry file and everything it imports into one root AST.
     JunoPL::ModuleLoader loader;
-    auto root = loader.load(inputPath, std::cerr);
-    if (!root) {
+    auto loadResult = loader.load(inputPath);
+
+    const JunoPL::SourceLines noSourceLines;
+    auto printDiagnostics =
+        [&](const std::vector<JunoPL::Diagnostic> &diagnostics) {
+            bool hasErrors = false;
+            for (const auto &diagnostic : diagnostics) {
+                if (diagnostic.severity == JunoPL::Diagnostic::Severity::Error) {
+                    hasErrors = true;
+                }
+                if (diagnostic.fileId >= 0 &&
+                    diagnostic.fileId <
+                        static_cast<int>(loadResult.files.size())) {
+                    const auto &file =
+                        loadResult.files[static_cast<std::size_t>(
+                            diagnostic.fileId)];
+                    JunoPL::printDiagnostic(std::cerr, file.path,
+                                            file.sourceLines, diagnostic);
+                } else {
+                    JunoPL::printDiagnostic(std::cerr, inputPath, noSourceLines,
+                                            diagnostic);
+                }
+            }
+            return hasErrors;
+        };
+
+    const bool loadErrors = printDiagnostics(loadResult.diagnostics);
+    if (loadErrors || !loadResult.root) {
         return 1;
     }
 
-    const fs::path outputPath =
-        outputDir / JunoPL::outputFileName(config, root->programName);
-
-    // Snippet source for semantic diagnostics. SourceLocation does not carry
-    // a file identity yet, so a diagnostic from an imported module cannot be
-    // matched to its file — an empty line list prints the file:line:col
-    // header only. This is where the per-file source table slots in.
-    const JunoPL::SourceLines sourceLines;
+    const fs::path outputPath = outputDir / JunoPL::outputFileName(
+                                                config,
+                                                loadResult.root->programName);
 
     JunoPL::SemanticAnalyzer analyzer;
-    auto diagnostics = analyzer.analyze(*root);
+    auto diagnostics = analyzer.analyze(*loadResult.root);
     if (!diagnostics.empty()) {
         std::cerr << "Semantic errors:\n";
-        for (const auto &diag : diagnostics) {
-            JunoPL::printDiagnostic(std::cerr, inputPath, sourceLines,
-                                    diag.severity, diag.loc, diag.message);
+        if (printDiagnostics(diagnostics)) {
+            return 1;
         }
-        return 1;
     }
 
     JunoPL::Compiler compiler;
-    compiler.getVariables(*root);
-    auto compileResult = compiler.compileAST(*root);
+    compiler.getVariables(*loadResult.root);
+    auto compileResult = compiler.compileAST(*loadResult.root);
     if (!compileResult) {
         std::cerr << "error: " << compileResult.error() << "\n";
         return 1;

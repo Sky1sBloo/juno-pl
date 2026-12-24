@@ -2,28 +2,25 @@ module;
 #include <algorithm>
 #include <filesystem>
 #include <memory>
-#include <ostream>
 #include <string>
 #include <system_error>
-#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
 module junopl.moduleloader;
 
 import junopl.common.location;
-import junopl.diagnostics;
 import junopl.filehandler;
 import junopl.lexer;
 import junopl.parser;
-import junopl.parser.nodes;
 import junopl.diagnostics.diagnostic;
+import junopl.diagnostics.sourcefile;
 
 namespace fs = std::filesystem;
 
 namespace {
 // Absolute, normalized spelling of `p`, used as the identity of a module for
-// the cycle and already-merged checks: "util.juno", "./util.juno" and
+// the cycle and already-processed checks: "util.juno", "./util.juno" and
 // "../lib/util.juno" must all map to the same key.
 fs::path normalizePath(const fs::path &p) {
     std::error_code ec;
@@ -40,57 +37,77 @@ fs::path normalizePath(const fs::path &p) {
 } // namespace
 
 namespace JunoPL {
-std::unique_ptr<RootNode>
-ModuleLoader::load(const fs::path &entry, std::ostream &errors) {
-    if (!processModule(normalizePath(entry), errors)) {
-        return nullptr;
-    }
-    return std::move(mRoot);
+ModuleLoader::Result ModuleLoader::load(const fs::path &entry) {
+    mResult = Result{};
+    mFileIds.clear();
+    mProcessed.clear();
+    mChain.clear();
+
+    processModule(normalizePath(entry));
+    return std::move(mResult);
 }
 
-bool ModuleLoader::processModule(const fs::path &canonicalPath,
-                                 std::ostream &errors) {
+int ModuleLoader::fileIdFor(const fs::path &canonicalPath) {
+    const std::string key = canonicalPath.string();
+    auto found = mFileIds.find(key);
+    if (found != mFileIds.end()) {
+        return found->second;
+    }
+    const int fileId = static_cast<int>(mResult.files.size());
+    mResult.files.push_back(SourceFile{canonicalPath, {}});
+    mFileIds.emplace(key, fileId);
+    return fileId;
+}
+
+void ModuleLoader::addFileError(int fileId, const fs::path &path,
+                                const FileHandlerError &error) {
+    std::string message =
+        "cannot access file '" + path.string() + "': " + error.message();
+    if (!error.osMessage.empty()) {
+        message += " (" + error.osMessage + ")";
+    }
+    mResult.diagnostics.push_back(Diagnostic{
+        std::move(message), SourceLocation{}, Diagnostic::Severity::Error,
+        fileId});
+}
+
+void ModuleLoader::processModule(const fs::path &canonicalPath) {
+    const int fileId = fileIdFor(canonicalPath);
     mChain.push_back(canonicalPath);
-    const bool ok = [&]() -> bool {
+    // Mark the module as attempted up front so a failure is not retried when
+    // another module imports it; the failure diagnostics stay in the result.
+    mProcessed.insert(canonicalPath.string());
+
+    [&]() {
         auto fileResult = FileHandler::open(canonicalPath);
         if (!fileResult.has_value()) {
-            printFileError(errors, canonicalPath, fileResult.error());
-            return false;
+            addFileError(fileId, canonicalPath, fileResult.error());
+            return;
         }
         auto &fileHandler = *fileResult;
 
         // Read source once so every diagnostic can show a source snippet.
         auto linesResult = FileHandler::readLines(canonicalPath);
         if (!linesResult.has_value()) {
-            printFileError(errors, canonicalPath, linesResult.error());
-            return false;
+            addFileError(fileId, canonicalPath, linesResult.error());
+            return;
         }
-        const SourceLines sourceLines = *linesResult;
+        mResult.files.at(fileId).sourceLines = std::move(*linesResult);
 
         Lexer lexer;
-        auto lexOutput = lexer.tokenize(fileHandler);
-        if (!lexOutput.errors.empty()) {
-            errors << "Lexer errors:\n";
-            for (const auto &err : lexOutput.errors) {
-                printDiagnostic(errors, canonicalPath, sourceLines,
-                                err.toDiagnostic());
-            }
-            return false;
+        auto lexOutput = lexer.tokenize(fileHandler, fileId);
+        for (const auto &err : lexOutput.errors) {
+            mResult.diagnostics.push_back(err.toDiagnostic());
         }
 
+        // For parsing even after lexer errors so a partial AST is still recovered.
         Parser parser;
-        auto output = parser.parse(lexOutput.tokens);
-        if (!output.errors.empty()) {
-            errors << "Parser errors:\n";
-            for (const auto &err : output.errors) {
-                printDiagnostic(errors, canonicalPath, sourceLines,
-                                err.toDiagnostic());
-            }
-            return false;
+        auto output = parser.parse(lexOutput.tokens, fileId);
+        for (const auto &err : output.errors) {
+            mResult.diagnostics.push_back(err.toDiagnostic());
         }
         if (!output.root) {
-            errors << "error: no AST produced\n";
-            return false;
+            return;
         }
 
         // Collect the imports before merging: merge() drops ImportNode
@@ -102,12 +119,12 @@ bool ModuleLoader::processModule(const fs::path &canonicalPath,
             }
         }
 
-        if (!mRoot) {
+        if (!mResult.root) {
             // Only the entry file reaches this branch: the root carries its
             // program name and location, its declarations arrive by merge.
-            mRoot = std::make_unique<RootNode>();
-            mRoot->programName = std::move(output.root->programName);
-            mRoot->loc = output.root->loc;
+            mResult.root = std::make_unique<RootNode>();
+            mResult.root->programName = std::move(output.root->programName);
+            mResult.root->loc = output.root->loc;
         }
 
         const fs::path baseDir = canonicalPath.parent_path();
@@ -131,24 +148,19 @@ bool ModuleLoader::processModule(const fs::path &canonicalPath,
                     cycle += step.string() + " -> ";
                 }
                 cycle += importPath.string();
-                printDiagnostic(errors, canonicalPath, sourceLines,
-                                Diagnostic::Severity::Error, importNode.loc,
-                                "import cycle: " + cycle);
-                return false;
+                mResult.diagnostics.push_back(
+                    Diagnostic{"import cycle: " + cycle, importNode.loc,
+                               Diagnostic::Severity::Error, fileId});
+                continue;
             }
-            if (mMerged.contains(importPath.string())) {
-                continue; // already spliced into the root (include-once)
+            if (mProcessed.contains(importPath.string())) {
+                continue; // already loaded or attempted (include-once)
             }
-            if (!processModule(importPath, errors)) {
-                return false;
-            }
+            processModule(importPath);
         }
 
-        mRoot->merge(std::move(*output.root)); // drops ImportNodes
-        mMerged.insert(canonicalPath.string());
-        return true;
+        mResult.root->merge(std::move(*output.root)); // drops ImportNodes
     }();
     mChain.pop_back();
-    return ok;
 }
-} // namespace JunoPL
+}
