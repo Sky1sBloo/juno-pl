@@ -7,7 +7,6 @@ import junopl.lexer.tokens;
 import junopl.parser;
 import junopl.parser.error;
 import junopl.diagnostics.diagnostic;
-import junopl.tests.filehandler;
 
 TEST_CASE("LexerError converts to Diagnostic") {
     JunoPL::LexerError error{7, JunoPL::LexerError::Type::InvalidCharacter, 2,
@@ -28,14 +27,14 @@ TEST_CASE("LexerError converts to Diagnostic") {
 }
 
 TEST_CASE("Lexer stamps its file id onto error diagnostics") {
-    JunoPL::Tests::FileHandlerTest invalidChar("@");
+    std::string invalidChar("@");
     JunoPL::Lexer lexer;
     auto output = lexer.tokenize(invalidChar, 12);
     REQUIRE(!output.errors.empty());
     CHECK(output.errors.at(0).fileId() == 12);
     CHECK(output.errors.at(0).toDiagnostic().fileId == 12);
 
-    JunoPL::Tests::FileHandlerTest unclosedString("\"missing end");
+    std::string unclosedString("\"missing end");
     JunoPL::Lexer::Output stringOutput = lexer.tokenize(unclosedString, 13);
     REQUIRE(!stringOutput.errors.empty());
     CHECK(stringOutput.errors.at(0).type() ==
@@ -66,7 +65,7 @@ TEST_CASE("ParserError converts to Diagnostic") {
 }
 
 TEST_CASE("Parser stamps its file id onto error diagnostics") {
-    JunoPL::Tests::FileHandlerTest fileHandler(
+    std::string fileHandler(
         "program test; on start() { 123; }");
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

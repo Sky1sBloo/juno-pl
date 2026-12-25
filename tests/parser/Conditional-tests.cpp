@@ -8,11 +8,10 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
 import junopl.parser.nodes.expressions;
-import junopl.tests.filehandler;
 
 TEST_CASE("Parser Conditional - if only") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var x = 1; if (x == 1) { } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var x = 1; if (x == 1) { } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -35,8 +34,8 @@ TEST_CASE("Parser Conditional - if only") {
 }
 
 TEST_CASE("Parser Conditional - if/else") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { if (true) { } else { var z = 1; } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { if (true) { } else { var z = 1; } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -55,8 +54,8 @@ TEST_CASE("Parser Conditional - if/else") {
 }
 
 TEST_CASE("Parser Conditional - if/elif") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { if (true) { } elif (false) { } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { if (true) { } elif (false) { } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -75,8 +74,8 @@ TEST_CASE("Parser Conditional - if/elif") {
 }
 
 TEST_CASE("Parser Conditional - if/elif/else") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { if (true) { } elif (false) { } else { var z = 1; } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { if (true) { } elif (false) { } else { var z = 1; } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -95,8 +94,8 @@ TEST_CASE("Parser Conditional - if/elif/else") {
 }
 
 TEST_CASE("Parser Conditional - multiple elif") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { if (a) { } elif (b) { } elif (c) { } else { var z = 1; } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { if (a) { } elif (b) { } elif (c) { } else { var z = 1; } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -115,8 +114,8 @@ TEST_CASE("Parser Conditional - multiple elif") {
 }
 
 TEST_CASE("Parser Conditional - with body content") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { if (x > 0) { var y = 1; } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { if (x > 0) { var y = 1; } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -135,8 +134,8 @@ TEST_CASE("Parser Conditional - with body content") {
 }
 
 TEST_CASE("Parser Ternary - with else keyword") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr max(a, b) a > b ? a else b;");
+    std::string fileHandler;
+    fileHandler = ("program test; expr max(a, b) a > b ? a else b;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

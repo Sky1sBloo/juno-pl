@@ -8,11 +8,10 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.parser.nodes.expressions;
 import junopl.parser.nodes.statements;
-import junopl.tests.filehandler;
 
 TEST_CASE("Parser List Declaration Test") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; list identifier = [1, \"a\", false];");
+    std::string fileHandler;
+    fileHandler = ("program test; list identifier = [1, \"a\", false];");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -39,8 +38,8 @@ TEST_CASE("Parser List Declaration Test") {
 }
 
 TEST_CASE("Parser Expression Operators Test") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr choose(a, b, c) not a ? b + 1 else c * 2;");
+    std::string fileHandler;
+    fileHandler = ("program test; expr choose(a, b, c) not a ? b + 1 else c * 2;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

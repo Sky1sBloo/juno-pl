@@ -12,7 +12,7 @@ Tokenizes source text into a `TokenList`.
 | Function | Description |
 |----------|-------------|
 | `Lexer()` | Constructs a lexer. |
-| `Output tokenize(IFileHandler &fileHandler)` | Tokenizes the source from a file handler. Returns tokens plus any lexer errors. |
+| `Output tokenize(std::string_view source, int fileId = -1)` | Tokenizes the source text. Returns tokens plus any lexer errors. |
 | `void reset()` | Resets the lexer state (line/column/lexeme). |
 
 ### `struct Lexer::Output`
@@ -46,32 +46,48 @@ A vector of `Token` values. Defined in `junopl.lexer.tokens`.
 | `std::span<const Token> remaining() const` | Tokens from the cursor to the end. |
 | `const Token& at(std::size_t pos) const` | Bounds-checked indexed access. |
 
-## junopl.filehandler — File I/O abstraction
+## junopl.sourceprovider — Source abstraction
 
-### `enum class FileHandlerError`
+### `enum class SourceErrorCode`
 
 | Value | Meaning |
 |-------|---------|
-| `FileNotFound` | Input file does not exist. |
-| `FileNotReadable` | Input file cannot be read. |
-| `FileNotOpen` | Output file cannot be opened for writing. |
-| `FileEOF` | End of file reached while reading. |
-| `FileNotWritable` | Output file cannot be written. |
+| `NotFound` | Source does not exist. |
+| `NotReadable` | Source cannot be read. |
+| `NotDirectory` | `list` was called on a non-directory. |
+| `NotWritable` | Output file cannot be written. |
 
-### `class IFileHandler` (interface)
+Defined in `junopl.sourceprovider.error` alongside `SourceError`, which carries
+`code`, `path`, `osMessage`, and a `message()` helper.
 
-| Function | Description |
-|----------|-------------|
-| `virtual std::expected<char, FileHandlerError> read() = 0` | Read one character. |
-| `virtual std::expected<void, FileHandlerError> write(const std::string &data) = 0` | Write data. |
-| `virtual ~IFileHandler() = default` | Virtual destructor. |
-
-### `class FileHandler : public IFileHandler`
+### `class SourceProvider` (interface)
 
 | Function | Description |
 |----------|-------------|
-| `static std::expected<FileHandler, FileHandlerError> open(const std::filesystem::path &path)` | Opens a file for reading. |
-| `static std::expected<void, FileHandlerError> writeToFile(const std::filesystem::path &path, const std::string &data)` | Writes a string to a file. |
+| `virtual std::expected<std::string, SourceError> readText(const std::filesystem::path &path) const = 0` | Reads the full source text at `path`. |
+| `virtual bool exists(const std::filesystem::path &path) const = 0` | Checks whether a source exists at `path`. |
+| `virtual std::expected<std::vector<std::filesystem::path>, SourceError> list(const std::filesystem::path &path) const = 0` | Lists direct entries of directory `path`. |
+| `virtual ~SourceProvider() = default` | Virtual destructor. |
+
+### `class FileSystemSource : public SourceProvider`
+
+| Function | Description |
+|----------|-------------|
+| `std::expected<std::string, SourceError> readText(...) const override` | Reads a file from disk. |
+| `bool exists(...) const override` | Checks disk existence. |
+| `std::expected<std::vector<std::filesystem::path>, SourceError> list(...) const override` | Lists a disk directory. |
+| `static std::expected<void, SourceError> writeText(const std::filesystem::path &path, const std::string &data)` | Writes (replaces) a file. |
+
+### `class OverlaySource : public SourceProvider`
+
+Wraps another `SourceProvider` with in-memory buffers keyed by normalized path.
+
+| Function | Description |
+|----------|-------------|
+| `explicit OverlaySource(SourceProvider &base)` | Wraps `base`. |
+| `void setText(const std::filesystem::path &path, std::string text)` | Adds or replaces an overlay buffer. |
+| `bool removeText(const std::filesystem::path &path)` | Removes an overlay buffer, falling back to `base`. |
+| `bool hasOverlay(const std::filesystem::path &path) const` | True when an overlay exists for `path`. |
 
 ## junopl.parser — Parser and AST
 
@@ -312,7 +328,7 @@ Lowers the AST to Vizzy XML.
 | Function | Description |
 |----------|-------------|
 | `std::string compileAST(const RootNode &root)` | Traverses the AST and returns compiled Vizzy XML as a string. |
-| `std::expected<void, FileHandlerError> writeToFile(const std::filesystem::path &path, const std::string &xml)` | Writes compiled XML to disk. |
+| `std::expected<void, SourceError> writeToFile(const std::filesystem::path &path, const std::string &xml)` | Writes compiled XML to disk. |
 | `std::map<std::string, std::string> getVariables(const RootNode &root)` | Collects all variable declarations into a key → emitted-name map. Keyed by scope path + name; scoped names are hashed (e.g. `i_9db4c1a2`). |
 
 ### `struct Compiler::getVariables` return value
@@ -382,28 +398,31 @@ import junopl.lexer;
 import junopl.parser;
 import junopl.semantic;
 import junopl.compiler;
-import junopl.filehandler;
+import junopl.filesystemsource;
+import junopl.moduleloader;
 
-// 1. Read input
-auto file = JunoPL::FileHandler::open("input.juno");
+// Load entry file and imports
+JunoPL::FileSystemSource sources;
+JunoPL::ModuleLoader loader(sources);
+auto loadOut = loader.load("input.juno");
 
-// 2. Lex
+// Or tokenize a string directly
 JunoPL::Lexer lexer;
-auto lexOut = lexer.tokenize(*file);
+auto lexOut = lexer.tokenize("program test;");
 
-// 3. Parse
+// 2. Parse
 JunoPL::Parser parser;
 auto parseOut = parser.parse(lexOut.tokens);
 
-// 4. Semantic analysis
+// 3. Semantic analysis
 JunoPL::SemanticAnalyzer analyzer;
 auto diags = analyzer.analyze(*parseOut.root);
 
-// 5. Compile to XML
+// 4. Compile to XML
 JunoPL::Compiler compiler;
 compiler.getVariables(*parseOut.root);
 std::string xml = compiler.compileAST(*parseOut.root);
 
-// 6. Write output
+// 5. Write output
 compiler.writeToFile("output.xml", xml);
 ```

@@ -1,15 +1,14 @@
 #include "doctest.h"
 #include <string>
 
-import junopl.tests.filehandler;
 import junopl.lexer;
 import junopl.lexer.tokens;
 import junopl.lexer.error;
 
 TEST_CASE("Lexer Number Test") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
+    std::string fileHandler;
     SUBCASE("Integer") {
-        fileHandler.setSourceCode("1");
+        fileHandler = ("1");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -20,7 +19,7 @@ TEST_CASE("Lexer Number Test") {
     }
 
     SUBCASE("Decimal") {
-        fileHandler.setSourceCode("1.02");
+        fileHandler = ("1.02");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -32,9 +31,9 @@ TEST_CASE("Lexer Number Test") {
 }
 
 TEST_CASE("Identifier Test") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
+    std::string fileHandler;
     SUBCASE("Character start") {
-        fileHandler.setSourceCode("random9vValue");
+        fileHandler = ("random9vValue");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -44,7 +43,7 @@ TEST_CASE("Identifier Test") {
     }
 
     SUBCASE("Underscore start") {
-        fileHandler.setSourceCode("_identX");
+        fileHandler = ("_identX");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -54,7 +53,7 @@ TEST_CASE("Identifier Test") {
     }
 
     SUBCASE("Multi") {
-        fileHandler.setSourceCode("_identX9 r9");
+        fileHandler = ("_identX9 r9");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -65,7 +64,7 @@ TEST_CASE("Identifier Test") {
     }
 
     SUBCASE("Keyword") {
-        fileHandler.setSourceCode("_identX9 program import");
+        fileHandler = ("_identX9 program import");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -77,7 +76,7 @@ TEST_CASE("Identifier Test") {
     }
 
     SUBCASE("Script keyword") {
-        fileHandler.setSourceCode("to script craft nearby");
+        fileHandler = ("to script craft nearby");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -91,10 +90,10 @@ TEST_CASE("Identifier Test") {
 }
 
 TEST_CASE("Lexer Operator Test") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
+    std::string fileHandler;
 
     SUBCASE("Single character operators") {
-        fileHandler.setSourceCode("+ - * / = ; ( ) [ ] { } % . : ?");
+        fileHandler = ("+ - * / = ; ( ) [ ] { } % . : ?");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -119,7 +118,7 @@ TEST_CASE("Lexer Operator Test") {
     }
 
     SUBCASE("Comparison operators") {
-        fileHandler.setSourceCode("a<=b>=c<d>e");
+        fileHandler = ("a<=b>=c<d>e");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -139,10 +138,10 @@ TEST_CASE("Lexer Operator Test") {
 }
 
 TEST_CASE("Lexer String Test") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
+    std::string fileHandler;
 
     SUBCASE("Simple string") {
-        fileHandler.setSourceCode("\"hello\"");
+        fileHandler = ("\"hello\"");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -153,7 +152,7 @@ TEST_CASE("Lexer String Test") {
     }
 
     SUBCASE("String with spaces and escapes") {
-        fileHandler.setSourceCode("\"say \\\"hi\\\" now\"");
+        fileHandler = ("\"say \\\"hi\\\" now\"");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -164,7 +163,7 @@ TEST_CASE("Lexer String Test") {
     }
 
     SUBCASE("Unclosed string") {
-        fileHandler.setSourceCode("\"missing end");
+        fileHandler = ("\"missing end");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -176,8 +175,8 @@ TEST_CASE("Lexer String Test") {
 }
 
 TEST_CASE("Lexer stamps file id onto tokens") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("var x = 1;");
+    std::string fileHandler;
+    fileHandler = ("var x = 1;");
 
     JunoPL::Lexer lexer;
     auto output = lexer.tokenize(fileHandler, 17);
@@ -187,17 +186,17 @@ TEST_CASE("Lexer stamps file id onto tokens") {
         CHECK(output.tokens.at(i).fileId == 17);
     }
 
-    JunoPL::Tests::FileHandlerTest defaultFileHandler;
-    defaultFileHandler.setSourceCode("var x = 1;");
-    auto defaultOutput = lexer.tokenize(defaultFileHandler);
+    std::string defaultSource;
+    defaultSource = ("var x = 1;");
+    auto defaultOutput = lexer.tokenize(defaultSource);
     REQUIRE(defaultOutput.tokens.size() == 5);
     CHECK(defaultOutput.tokens.at(0).fileId == -1);
 }
 
 TEST_CASE("Lexer EOF Test") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
+    std::string fileHandler;
     SUBCASE("No whitespace") {
-        fileHandler.setSourceCode("123");
+        fileHandler = ("123");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 
@@ -207,7 +206,7 @@ TEST_CASE("Lexer EOF Test") {
     }
 
     SUBCASE("With whitespace") {
-        fileHandler.setSourceCode("123 ");
+        fileHandler = ("123 ");
         JunoPL::Lexer lexer;
         JunoPL::Lexer::Output output = lexer.tokenize(fileHandler);
 

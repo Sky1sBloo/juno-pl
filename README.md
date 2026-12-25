@@ -187,7 +187,10 @@ The produced `hello.xml` is ready to import into Juno New Origins by loading the
 | `junopl.semantic` | Resolves names, checks arities, reports diagnostics |
 | `junopl.compiler` | Lowers the AST to Vizzy XML |
 | `junopl.config` | Finds `config.json` and `main.juno` by walking up from the working directory |
-| `junopl.filehandler` | File read/write abstraction (`IFileHandler`, `FileHandler`) |
+| `junopl.sourceprovider` | Path-based source abstraction (`SourceProvider`, `SourceError`) |
+| `junopl.filesystemsource` | `FileSystemSource`, reading and writing real files |
+| `junopl.overlaysource` | `OverlaySource` for open editor buffers over a base provider |
+| `junopl.moduleloader` | Loads a module and its imports through a `SourceProvider` |
 | `junopl.stl` | Standard library function registry (`JunoSTL`) |
 
 See `docs/api-reference.md` for per-module function documentation and

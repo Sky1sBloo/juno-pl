@@ -4,7 +4,12 @@ module;
 export module junopl.sourceprovider.error;
 
 export namespace JunoPL {
-enum class SourceErrorCode { NotFound, NotReadable, NotDirectory };
+enum class SourceErrorCode {
+    NotFound,
+    NotReadable,
+    NotDirectory,
+    NotWritable
+};
 
 struct SourceError {
     SourceErrorCode code;
@@ -20,6 +25,9 @@ struct SourceError {
             return std::string("cannot read file: '") + path.string() + "'";
         case SourceErrorCode::NotDirectory:
             return std::string("not a directory: '") + path.string() + "'";
+        case SourceErrorCode::NotWritable:
+            return std::string("cannot write to file: '") + path.string() +
+                   "'";
         }
         return std::string("source error: '") + path.string() + "'";
     }

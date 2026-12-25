@@ -19,5 +19,9 @@ class FileSystemSource : public SourceProvider {
 
     std::expected<std::vector<std::filesystem::path>, SourceError>
     list(const std::filesystem::path &path) const override;
+
+    /** Writes `data` to `path`, replacing its contents. */
+    static std::expected<void, SourceError>
+    writeText(const std::filesystem::path &path, const std::string &data);
 };
 }

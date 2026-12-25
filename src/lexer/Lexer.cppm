@@ -4,7 +4,6 @@ module;
 #include <vector>
 
 export module junopl.lexer;
-import junopl.ifilehandler;
 import junopl.lexer.tokens;
 import junopl.lexer.statehandler;
 import junopl.lexer.error;
@@ -20,7 +19,6 @@ class Lexer {
 
   public:
     Lexer();
-    Output tokenize(IFileHandler &fileHandler, int fileId = -1);
     Output tokenize(std::string_view source, int fileId = -1);
     void reset();
 

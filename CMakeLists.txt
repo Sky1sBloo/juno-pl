@@ -25,7 +25,6 @@ endif()
 add_executable(juno-pl src/main.cpp)
 add_subdirectory(src/common)
 add_subdirectory(src/juno-stl)
-add_subdirectory(src/file-handler)
 add_subdirectory(src/source-provider)
 add_subdirectory(src/lexer)
 add_subdirectory(src/parser)
@@ -41,7 +40,6 @@ target_link_libraries(
   juno-pl
   PRIVATE
     juno-pl-lexer
-    juno-pl-file-handler
     juno-pl-source-provider
     juno-pl-parser
     juno-pl-parse-nodes

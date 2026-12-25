@@ -6,11 +6,10 @@ import junopl.lexer;
 import junopl.lexer.tokens;
 import junopl.parser.handlers;
 import junopl.parser.nodes.statements;
-import junopl.tests.filehandler;
 
 TEST_CASE("Parser Body - empty body") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("{ }");
+    std::string fileHandler;
+    fileHandler = ("{ }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -27,8 +26,8 @@ TEST_CASE("Parser Body - empty body") {
 }
 
 TEST_CASE("Parser Body - single var declaration") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("{ var x = 1; }");
+    std::string fileHandler;
+    fileHandler = ("{ var x = 1; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -51,8 +50,8 @@ TEST_CASE("Parser Body - single var declaration") {
 }
 
 TEST_CASE("Parser Body - multiple statements") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("{ var x = 1; var y = 2; }");
+    std::string fileHandler;
+    fileHandler = ("{ var x = 1; var y = 2; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -73,8 +72,8 @@ TEST_CASE("Parser Body - multiple statements") {
 }
 
 TEST_CASE("Parser Body - missing opening brace") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("var x = 1; }");
+    std::string fileHandler;
+    fileHandler = ("var x = 1; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -90,8 +89,8 @@ TEST_CASE("Parser Body - missing opening brace") {
 }
 
 TEST_CASE("Parser Body - missing closing brace") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("{ var x = 1;");
+    std::string fileHandler;
+    fileHandler = ("{ var x = 1;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -110,8 +109,8 @@ TEST_CASE("Parser Body - missing closing brace") {
 }
 
 TEST_CASE("Parser Body - unexpected token") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("{ 123 }");
+    std::string fileHandler;
+    fileHandler = ("{ 123 }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -128,8 +127,8 @@ TEST_CASE("Parser Body - unexpected token") {
 }
 
 TEST_CASE("Parser Body - list declaration") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("{ list items = [1, 2, 3]; }");
+    std::string fileHandler;
+    fileHandler = ("{ list items = [1, 2, 3]; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

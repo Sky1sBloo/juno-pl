@@ -7,11 +7,10 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
 import junopl.parser.nodes.expressions;
-import junopl.tests.filehandler;
 
 TEST_CASE("Simple conditional") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { if (true) { } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { if (true) { } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

@@ -8,11 +8,10 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
 import junopl.parser.nodes.expressions;
-import junopl.tests.filehandler;
 
 TEST_CASE("Parser List Operation - insert") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(
+    std::string fileHandler;
+    fileHandler = (
         "program test; on start() { list items = [1, 2]; do Lists.insert(items, 3); }");
 
     JunoPL::Lexer lexer;
@@ -38,8 +37,8 @@ TEST_CASE("Parser List Operation - insert") {
 }
 
 TEST_CASE("Parser List Operation - remove") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(
+    std::string fileHandler;
+    fileHandler = (
         "program test; on start() { list items = [1, 2]; do Lists.remove(items, 0); }");
 
     JunoPL::Lexer lexer;
@@ -60,8 +59,8 @@ TEST_CASE("Parser List Operation - remove") {
 }
 
 TEST_CASE("Parser List Operation - clear") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(
+    std::string fileHandler;
+    fileHandler = (
         "program test; on start() { list items = [1]; do Lists.clear(items); }");
 
     JunoPL::Lexer lexer;
@@ -82,8 +81,8 @@ TEST_CASE("Parser List Operation - clear") {
 }
 
 TEST_CASE("Parser List Operation - sort") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(
+    std::string fileHandler;
+    fileHandler = (
         "program test; on start() { list items = [3, 1, 2]; do Lists.sort(items); }");
 
     JunoPL::Lexer lexer;
@@ -103,8 +102,8 @@ TEST_CASE("Parser List Operation - sort") {
 }
 
 TEST_CASE("Parser List Operation - reverse") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(
+    std::string fileHandler;
+    fileHandler = (
         "program test; on start() { list items = [1, 2]; do Lists.reverse(items); }");
 
     JunoPL::Lexer lexer;
@@ -124,8 +123,8 @@ TEST_CASE("Parser List Operation - reverse") {
 }
 
 TEST_CASE("Parser List Index - expression") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { list items = [10, 20, 30]; do show(items[1]); }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { list items = [10, 20, 30]; do show(items[1]); }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -148,8 +147,8 @@ TEST_CASE("Parser List Index - expression") {
 }
 
 TEST_CASE("Parser List Declaration - empty") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { list items = []; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { list items = []; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -168,8 +167,8 @@ TEST_CASE("Parser List Declaration - empty") {
 }
 
 TEST_CASE("Parser List Declaration - no value") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { list items; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { list items; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

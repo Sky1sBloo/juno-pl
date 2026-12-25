@@ -6,11 +6,10 @@ import junopl.lexer;
 import junopl.lexer.tokens;
 import junopl.parser;
 import junopl.parser.nodes;
-import junopl.tests.filehandler;
 
 TEST_CASE("Parser Program - program name only") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program myApp;");
+    std::string fileHandler;
+    fileHandler = ("program myApp;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -26,8 +25,8 @@ TEST_CASE("Parser Program - program name only") {
 }
 
 TEST_CASE("Parser Program - with imports") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program myApp; import \"utils.js\"; import \"math.js\";");
+    std::string fileHandler;
+    fileHandler = ("program myApp; import \"utils.js\"; import \"math.js\";");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -47,8 +46,8 @@ TEST_CASE("Parser Program - with imports") {
 }
 
 TEST_CASE("Parser Program - missing program keyword") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("myApp;");
+    std::string fileHandler;
+    fileHandler = ("myApp;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -61,8 +60,8 @@ TEST_CASE("Parser Program - missing program keyword") {
 }
 
 TEST_CASE("Parser Program - missing semicolon after program name") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program myApp import \"utils.js\";");
+    std::string fileHandler;
+    fileHandler = ("program myApp import \"utils.js\";");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -75,8 +74,8 @@ TEST_CASE("Parser Program - missing semicolon after program name") {
 }
 
 TEST_CASE("Parser Program - empty input") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("");
+    std::string fileHandler;
+    fileHandler = ("");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

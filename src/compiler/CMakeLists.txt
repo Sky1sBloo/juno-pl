@@ -12,6 +12,6 @@ target_sources(
     ExpressionCodegen.cpp
     CallCodegen.cpp)
 
-target_link_libraries(juno-pl-compiler PRIVATE juno-pl-parse-nodes juno-pl-stl pugixml juno-pl-file-handler)
+target_link_libraries(juno-pl-compiler PRIVATE juno-pl-parse-nodes juno-pl-stl pugixml juno-pl-source-provider)
 
 target_compile_features(juno-pl-compiler PUBLIC cxx_std_23)

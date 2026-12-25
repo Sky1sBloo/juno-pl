@@ -8,11 +8,10 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
 import junopl.parser.nodes.expressions;
-import junopl.tests.filehandler;
 
 TEST_CASE("Parser Repeat Loop - basic") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { repeat 3 { } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { repeat 3 { } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -33,8 +32,8 @@ TEST_CASE("Parser Repeat Loop - basic") {
 }
 
 TEST_CASE("Parser Repeat Loop - with body") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { repeat 5 { var x = 1; } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { repeat 5 { var x = 1; } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -52,8 +51,8 @@ TEST_CASE("Parser Repeat Loop - with body") {
 }
 
 TEST_CASE("Parser While Loop - basic") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { while true { } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { while true { } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -74,8 +73,8 @@ TEST_CASE("Parser While Loop - basic") {
 }
 
 TEST_CASE("Parser While Loop - with condition") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var x = 0; while (x < 10) { x += 1; } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var x = 0; while (x < 10) { x += 1; } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -94,8 +93,8 @@ TEST_CASE("Parser While Loop - with condition") {
 }
 
 TEST_CASE("Parser For Loop - basic") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { for i from 0 to 10 by 1 { } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { for i from 0 to 10 by 1 { } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -119,8 +118,8 @@ TEST_CASE("Parser For Loop - basic") {
 }
 
 TEST_CASE("Parser For Loop - with body") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { for i from 0 to 5 by 1 { var x = i; } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { for i from 0 to 5 by 1 { var x = i; } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -138,8 +137,8 @@ TEST_CASE("Parser For Loop - with body") {
 }
 
 TEST_CASE("Parser For Loop - with expression bounds") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var n = 10; for i from 0 to n by 2 { } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var n = 10; for i from 0 to n by 2 { } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -159,8 +158,8 @@ TEST_CASE("Parser For Loop - with expression bounds") {
 }
 
 TEST_CASE("Parser Break Statement") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { while true { break; } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { while true { break; } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

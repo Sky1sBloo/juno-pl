@@ -5,7 +5,7 @@ module;
 module junopl.diagnostics;
 
 import junopl.common.location;
-import junopl.ifilehandler;
+import junopl.sourceprovider.error;
 import junopl.diagnostics.diagnostic;
 import junopl.diagnostics.sourcefile;
 
@@ -72,7 +72,7 @@ void printDiagnostic(std::ostream &out, const std::filesystem::path &path,
 }
 
 void printFileError(std::ostream &out, const std::filesystem::path &path,
-                    const FileHandlerError &error) {
+                    const SourceError &error) {
     out << "error: cannot access file '" << path.string() << "': "
         << error.message();
     if (!error.osMessage.empty()) {

@@ -9,5 +9,5 @@ target_sources(juno-pl-diagnostics
     PRIVATE
         Diagnostics-impl.cpp
         )
-target_link_libraries(juno-pl-diagnostics PUBLIC juno-pl-common PRIVATE juno-pl-file-handler)
+target_link_libraries(juno-pl-diagnostics PUBLIC juno-pl-common PRIVATE juno-pl-source-provider)
 target_compile_features(juno-pl-diagnostics PUBLIC cxx_std_23)

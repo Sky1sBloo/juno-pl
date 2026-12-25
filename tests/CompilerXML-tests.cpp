@@ -7,13 +7,12 @@ import junopl.compiler;
 import junopl.lexer;
 import junopl.parser;
 import junopl.parser.nodes;
-import junopl.tests.filehandler;
 
 namespace {
 
 std::string compileSource(const std::string &source) {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(source);
+    std::string fileHandler;
+    fileHandler = (source);
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -32,8 +31,8 @@ std::string compileSource(const std::string &source) {
 }
 
 std::string variablesOf(const std::string &source) {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(source);
+    std::string fileHandler;
+    fileHandler = (source);
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -850,8 +849,8 @@ on customEvent(a, b) {
 }
 
 TEST_CASE("Compiler XML - unknown qualified call produces a compile error") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(R"(
+    std::string fileHandler;
+    fileHandler = (R"(
 program test;
 on start() {
     do Game.noSuch(1);
@@ -874,8 +873,8 @@ on start() {
 }
 
 TEST_CASE("Compiler XML - unknown qualified expression produces a compile error") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(R"(
+    std::string fileHandler;
+    fileHandler = (R"(
 program test;
 on start() {
     var x = Math.noSuch();
@@ -914,8 +913,8 @@ on start() {
 
 TEST_CASE("Compiler XML - Vector.min and Vector.max produce a compile error") {
     for (const auto *name : {"Vector.min", "Vector.max"}) {
-        JunoPL::Tests::FileHandlerTest fileHandler;
-        fileHandler.setSourceCode(std::string("program test;\non start() {\n"
+        std::string fileHandler;
+        fileHandler = (std::string("program test;\non start() {\n"
                                               "    var x = ") +
                                   name + "(1, 2);\n}");
 

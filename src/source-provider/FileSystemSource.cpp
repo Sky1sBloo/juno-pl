@@ -85,4 +85,20 @@ FileSystemSource::list(const std::filesystem::path &path) const {
     std::sort(entries.begin(), entries.end());
     return entries;
 }
+
+std::expected<void, SourceError>
+FileSystemSource::writeText(const std::filesystem::path &path,
+                            const std::string &data) {
+    std::ofstream out(path);
+    if (!out.is_open()) {
+        return std::unexpected(SourceError{
+            SourceErrorCode::NotWritable, path, osErrorMessage()});
+    }
+    out << data;
+    if (!out.good()) {
+        return std::unexpected(SourceError{
+            SourceErrorCode::NotWritable, path, osErrorMessage()});
+    }
+    return {};
+}
 }
