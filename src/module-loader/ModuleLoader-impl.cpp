@@ -10,6 +10,7 @@ module;
 module junopl.moduleloader;
 
 import junopl.common.location;
+import junopl.common.path;
 import junopl.filehandler;
 import junopl.lexer;
 import junopl.parser;
@@ -17,24 +18,6 @@ import junopl.diagnostics.diagnostic;
 import junopl.diagnostics.sourcefile;
 
 namespace fs = std::filesystem;
-
-namespace {
-// Absolute, normalized spelling of `p`, used as the identity of a module for
-// the cycle and already-processed checks: "util.juno", "./util.juno" and
-// "../lib/util.juno" must all map to the same key.
-fs::path normalizePath(const fs::path &p) {
-    std::error_code ec;
-    fs::path abs = p.is_absolute() ? p : fs::absolute(p, ec);
-    if (ec) {
-        abs = p;
-    }
-    fs::path normalized = fs::weakly_canonical(abs, ec);
-    if (ec) {
-        return abs.lexically_normal();
-    }
-    return normalized;
-}
-} // namespace
 
 namespace JunoPL {
 ModuleLoader::Result ModuleLoader::load(const fs::path &entry) {
