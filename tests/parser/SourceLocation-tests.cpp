@@ -9,7 +9,6 @@ import junopl.parser.nodes;
 import junopl.parser.nodes.expressions;
 import junopl.parser.nodes.statements;
 import junopl.common.location;
-import junopl.tests.filehandler;
 
 /**
 Node locations are copies of the token that starts the construct. The
@@ -64,8 +63,8 @@ void checkLocation(const JunoPL::SourceLocation &loc,
 } // namespace
 
 TEST_CASE("Source Location - root nodes") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test;\n"
+    std::string fileHandler;
+    fileHandler = ("program test;\n"
                              "import \"lib\";\n"
                              "instr foo() {\n"
                              "}\n"
@@ -125,8 +124,8 @@ TEST_CASE("Source Location - root nodes") {
 }
 
 TEST_CASE("Source Location - statements in body") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test;\n"
+    std::string fileHandler;
+    fileHandler = ("program test;\n"
                              "instr main() {\n"
                              "    var x = 1;\n"
                              "    x = 2;\n"
@@ -185,8 +184,8 @@ TEST_CASE("Source Location - statements in body") {
 }
 
 TEST_CASE("Source Location - conditionals") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test;\n"
+    std::string fileHandler;
+    fileHandler = ("program test;\n"
                              "instr main() {\n"
                              "    if (true) {\n"
                              "        var a = 1;\n"
@@ -238,8 +237,8 @@ TEST_CASE("Source Location - conditionals") {
 }
 
 TEST_CASE("Source Location - loops and break") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test;\n"
+    std::string fileHandler;
+    fileHandler = ("program test;\n"
                              "instr main() {\n"
                              "    repeat 3 {\n"
                              "        break;\n"
@@ -289,8 +288,8 @@ TEST_CASE("Source Location - loops and break") {
 }
 
 TEST_CASE("Source Location - expressions") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(
+    std::string fileHandler;
+    fileHandler = (
         "program test;\n"
         "expr e() x * -y + z ? foo(42, items[0]) else 3;\n");
 
@@ -348,8 +347,8 @@ TEST_CASE("Source Location - expressions") {
 }
 
 TEST_CASE("Source Location - wrapper loc() accessors") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test;\n"
+    std::string fileHandler;
+    fileHandler = ("program test;\n"
                              "instr main() {\n"
                              "    var x = 1;\n"
                              "}\n");

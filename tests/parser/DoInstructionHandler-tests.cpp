@@ -6,11 +6,10 @@ import junopl.lexer;
 import junopl.lexer.tokens;
 import junopl.parser.handlers;
 import junopl.parser.nodes.expressions;
-import junopl.tests.filehandler;
 
 TEST_CASE("Parser Do Instruction - no params") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("do doSomething();");
+    std::string fileHandler;
+    fileHandler = ("do doSomething();");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -28,8 +27,8 @@ TEST_CASE("Parser Do Instruction - no params") {
 }
 
 TEST_CASE("Parser Do Instruction - with params") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("do movePlayer(1, \"right\", true);");
+    std::string fileHandler;
+    fileHandler = ("do movePlayer(1, \"right\", true);");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -53,8 +52,8 @@ TEST_CASE("Parser Do Instruction - with params") {
 }
 
 TEST_CASE("Parser Do Instruction - expression params") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("do calc(x + 1, y * 2);");
+    std::string fileHandler;
+    fileHandler = ("do calc(x + 1, y * 2);");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -76,8 +75,8 @@ TEST_CASE("Parser Do Instruction - expression params") {
 }
 
 TEST_CASE("Parser Do Instruction - missing do keyword") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("doSomething()");
+    std::string fileHandler;
+    fileHandler = ("doSomething()");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -93,8 +92,8 @@ TEST_CASE("Parser Do Instruction - missing do keyword") {
 }
 
 TEST_CASE("Parser Do Instruction - missing identifier") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("do ()");
+    std::string fileHandler;
+    fileHandler = ("do ()");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -110,8 +109,8 @@ TEST_CASE("Parser Do Instruction - missing identifier") {
 }
 
 TEST_CASE("Parser Do Instruction - inline keyword") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("do inline await(alt < 5000);");
+    std::string fileHandler;
+    fileHandler = ("do inline await(alt < 5000);");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

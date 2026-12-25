@@ -8,11 +8,10 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.parser.nodes.expressions;
 import junopl.parser.nodes.statements;
-import junopl.tests.filehandler;
 
 TEST_CASE("Parser Call Expression - basic") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr getVal() myFunc();");
+    std::string fileHandler;
+    fileHandler = ("program test; expr getVal() myFunc();");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -34,8 +33,8 @@ TEST_CASE("Parser Call Expression - basic") {
 }
 
 TEST_CASE("Parser Call Expression - with params") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr getVal() add(1, 2);");
+    std::string fileHandler;
+    fileHandler = ("program test; expr getVal() add(1, 2);");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -54,8 +53,8 @@ TEST_CASE("Parser Call Expression - with params") {
 }
 
 TEST_CASE("Parser Call Expression - qualified") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr getVal() math.sqrt(4);");
+    std::string fileHandler;
+    fileHandler = ("program test; expr getVal() math.sqrt(4);");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -75,8 +74,8 @@ TEST_CASE("Parser Call Expression - qualified") {
 }
 
 TEST_CASE("Parser Logical Expression - and") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr check() a > 0 and b < 10;");
+    std::string fileHandler;
+    fileHandler = ("program test; expr check() a > 0 and b < 10;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -96,8 +95,8 @@ TEST_CASE("Parser Logical Expression - and") {
 }
 
 TEST_CASE("Parser Logical Expression - or") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr check() a > 0 or b < 10;");
+    std::string fileHandler;
+    fileHandler = ("program test; expr check() a > 0 or b < 10;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -116,8 +115,8 @@ TEST_CASE("Parser Logical Expression - or") {
 
 TEST_CASE("Parser Comparison Expression - all operators") {
     auto testOp = [](const std::string &op, JunoPL::BinaryOp::Operation expected) {
-        JunoPL::Tests::FileHandlerTest fileHandler;
-        fileHandler.setSourceCode("program test; expr check() a " + op + " b;");
+        std::string fileHandler;
+        fileHandler = ("program test; expr check() a " + op + " b;");
 
         JunoPL::Lexer lexer;
         auto lexOutput = lexer.tokenize(fileHandler);
@@ -141,8 +140,8 @@ TEST_CASE("Parser Comparison Expression - all operators") {
 }
 
 TEST_CASE("Parser Math Expression - precedence") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr calc() 1 + 2 * 3;");
+    std::string fileHandler;
+    fileHandler = ("program test; expr calc() 1 + 2 * 3;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -162,8 +161,8 @@ TEST_CASE("Parser Math Expression - precedence") {
 }
 
 TEST_CASE("Parser Math Expression - modulo") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr calc() 10 % 3;");
+    std::string fileHandler;
+    fileHandler = ("program test; expr calc() 10 % 3;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -179,8 +178,8 @@ TEST_CASE("Parser Math Expression - modulo") {
 }
 
 TEST_CASE("Parser Unary Expression - not") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr check() not true;");
+    std::string fileHandler;
+    fileHandler = ("program test; expr check() not true;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -198,8 +197,8 @@ TEST_CASE("Parser Unary Expression - not") {
 }
 
 TEST_CASE("Parser Unary Expression - negation") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr calc() -5;");
+    std::string fileHandler;
+    fileHandler = ("program test; expr calc() -5;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -217,8 +216,8 @@ TEST_CASE("Parser Unary Expression - negation") {
 }
 
 TEST_CASE("Parser Parenthesized Expression") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr calc() (1 + 2) * 3;");
+    std::string fileHandler;
+    fileHandler = ("program test; expr calc() (1 + 2) * 3;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -237,8 +236,8 @@ TEST_CASE("Parser Parenthesized Expression") {
 }
 
 TEST_CASE("Parser List Operation Expression") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr getLen() Lists.length(items);");
+    std::string fileHandler;
+    fileHandler = ("program test; expr getLen() Lists.length(items);");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -259,8 +258,8 @@ TEST_CASE("Parser List Operation Expression") {
 }
 
 TEST_CASE("Parser List Index Expression") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; expr getFirst() items[0];");
+    std::string fileHandler;
+    fileHandler = ("program test; expr getFirst() items[0];");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -279,8 +278,8 @@ TEST_CASE("Parser List Index Expression") {
 }
 
 TEST_CASE("Parser Value Expression - literal and identifier kinds") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test;\n"
+    std::string fileHandler;
+    fileHandler = ("program test;\n"
                              "expr a() 42;\n"
                              "expr b() \"text\";\n"
                              "expr c() name;\n"

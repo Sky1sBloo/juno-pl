@@ -14,7 +14,8 @@ module;
 #include <vector>
 #include "CodegenSupport.hpp"
 module junopl.compiler;
-import junopl.filehandler;
+import junopl.filesystemsource;
+import junopl.sourceprovider.error;
 import junopl.parser.nodes;
 import junopl.parser.nodes.expressions;
 import junopl.parser.nodes.statements;
@@ -394,9 +395,9 @@ std::expected<std::string, std::string> Compiler::compileAST(const RootNode &roo
     return xml;
 }
 
-std::expected<void, FileHandlerError> Compiler::writeToFile(
+std::expected<void, SourceError> Compiler::writeToFile(
     const std::filesystem::path &path, const std::string &xml) {
-    return FileHandler::writeToFile(path, xml);
+    return FileSystemSource::writeText(path, xml);
 }
 
 void Compiler::emitBody(const Body &body, pugi::xml_node parent,

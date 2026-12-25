@@ -6,7 +6,6 @@
 import junopl.lexer;
 import junopl.lexer.tokens;
 import junopl.parser;
-import junopl.tests.filehandler;
 
 namespace {
 
@@ -39,7 +38,7 @@ void checkAllPrefixes(const std::string &source) {
     for (std::size_t length = 0; length <= source.size(); ++length) {
         const std::string prefix = source.substr(0, length);
         try {
-            JunoPL::Tests::FileHandlerTest fileHandler(prefix);
+            std::string fileHandler(prefix);
             JunoPL::Lexer lexer;
             auto lexOutput = lexer.tokenize(fileHandler);
 

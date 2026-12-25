@@ -7,12 +7,11 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.semantic;
 import junopl.diagnostics.diagnostic;
-import junopl.tests.filehandler;
 
 namespace {
 std::vector<JunoPL::Diagnostic> analyze(const std::string &source) {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(source);
+    std::string fileHandler;
+    fileHandler = (source);
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -127,8 +126,8 @@ TEST_CASE("Semantic - unknown and misused calls") {
           "'Game.noSuch' is not defined in the standard library");
 
     // Receiver-style list calls (items.insert) are not part of the language
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { list items = [1]; "
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { list items = [1]; "
                               "items.insert(3); }");
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -146,8 +145,8 @@ TEST_CASE("Semantic - unknown and misused calls") {
 }
 
 TEST_CASE("Semantic - diagnostics carry file id from source locations") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var x = unknownVar; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var x = unknownVar; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler, 23);
@@ -167,8 +166,8 @@ TEST_CASE("Semantic - diagnostics carry file id from source locations") {
 }
 
 TEST_CASE("Semantic - orbit script parse") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(R"(
+    std::string fileHandler;
+    fileHandler = (R"(
 program orbit_circularize;
 
 var targetAp = 100000;
@@ -228,8 +227,8 @@ on start() {
 }
 
 TEST_CASE("Lexer - line comments") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(R"(
+    std::string fileHandler;
+    fileHandler = (R"(
 program test;
 // this is a line comment
 var x = 5; // inline comment
@@ -244,8 +243,8 @@ on start() {
 }
 
 TEST_CASE("Lexer - block comments") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(R"(
+    std::string fileHandler;
+    fileHandler = (R"(
 program test;
 /* this is a block comment */
 var x = 5; /* inline comment */

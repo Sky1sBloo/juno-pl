@@ -7,12 +7,11 @@ import junopl.compiler;
 import junopl.lexer;
 import junopl.parser;
 import junopl.parser.nodes;
-import junopl.tests.filehandler;
 
 namespace {
 std::map<std::string, std::string> variablesOf(const std::string &source) {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(source);
+    std::string fileHandler;
+    fileHandler = (source);
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

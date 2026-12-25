@@ -8,11 +8,10 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
 import junopl.parser.nodes.expressions;
-import junopl.tests.filehandler;
 
 TEST_CASE("Error Recovery - multiple errors in body") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var x = ; var y = 2; var z = ; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var x = ; var y = 2; var z = ; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -31,8 +30,8 @@ TEST_CASE("Error Recovery - multiple errors in body") {
 }
 
 TEST_CASE("Error Recovery - bad statement then good statement") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { 123 ; var y = 2; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { 123 ; var y = 2; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -57,8 +56,8 @@ TEST_CASE("Error Recovery - bad statement then good statement") {
 }
 
 TEST_CASE("Error Recovery - multiple bad statements") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { 123 ; 456 ; var y = 2; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { 123 ; 456 ; var y = 2; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -77,8 +76,8 @@ TEST_CASE("Error Recovery - multiple bad statements") {
 }
 
 TEST_CASE("Error Recovery - recovery to semicolon") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var x = ; ; var y = 2; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var x = ; ; var y = 2; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -102,8 +101,8 @@ TEST_CASE("Error Recovery - recovery to semicolon") {
 }
 
 TEST_CASE("Error Recovery - call statement missing do") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode(
+    std::string fileHandler;
+    fileHandler = (
         "program test; on start() { Game.delay(5); var y = 2; }");
 
     JunoPL::Lexer lexer;
@@ -135,8 +134,8 @@ TEST_CASE("Error Recovery - call statement missing do") {
 }
 
 TEST_CASE("Error Recovery - unqualified call statement missing do") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { Game(5); }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { Game(5); }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -165,8 +164,8 @@ bool hasEventVariable(const JunoPL::EventNode &event,
 } // namespace
 
 TEST_CASE("Error Recovery - partial body on missing closing brace") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var a = 1;");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var a = 1;");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -184,8 +183,8 @@ TEST_CASE("Error Recovery - partial body on missing closing brace") {
 }
 
 TEST_CASE("Error Recovery - missing semicolon before closing brace") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var a = 1; var b = 2 } "
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var a = 1; var b = 2 } "
                               "on stop() { }");
 
     JunoPL::Lexer lexer;
@@ -207,9 +206,9 @@ TEST_CASE("Error Recovery - missing semicolon before closing brace") {
 }
 
 TEST_CASE("Error Recovery - missing semicolon before next statement") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
+    std::string fileHandler;
     fileHandler
-        .setSourceCode("program test; on start() { var a = 1 var b = 2; }");
+         = ("program test; on start() { var a = 1 var b = 2; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -227,8 +226,8 @@ TEST_CASE("Error Recovery - missing semicolon before next statement") {
 }
 
 TEST_CASE("Error Recovery - suppress cascading errors per statement") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var x = ; var y = ; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var x = ; var y = ; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -246,8 +245,8 @@ TEST_CASE("Error Recovery - suppress cascading errors per statement") {
 }
 
 TEST_CASE("Error Recovery - progress on stray tokens") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { } }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { } }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -264,8 +263,8 @@ TEST_CASE("Error Recovery - progress on stray tokens") {
 }
 
 TEST_CASE("Error Recovery - bad expression in func call") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { do doStuff(; var y = 2; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { do doStuff(; var y = 2; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);

@@ -5,7 +5,7 @@ module;
 export module junopl.diagnostics;
 
 import junopl.common.location;
-import junopl.ifilehandler;
+import junopl.sourceprovider.error;
 import junopl.diagnostics.diagnostic;
 export import junopl.diagnostics.sourcefile;
 
@@ -29,5 +29,5 @@ void printDiagnostic(std::ostream &out, const std::filesystem::path &path,
                      const Diagnostic &diagnostic);
 
 void printFileError(std::ostream &out, const std::filesystem::path &path,
-                    const FileHandlerError &error);
+                    const SourceError &error);
 } // namespace JunoPL

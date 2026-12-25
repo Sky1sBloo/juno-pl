@@ -14,7 +14,7 @@ export module junopl.compiler;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
 import junopl.parser.nodes.expressions;
-import junopl.filehandler;
+import junopl.sourceprovider.error;
 
 namespace JunoPL {
 export class Compiler {
@@ -24,7 +24,7 @@ export class Compiler {
     std::expected<std::string, std::string> compileAST(const RootNode &root);
 
     /** Writes the compiled XML string to a file. */
-    std::expected<void, FileHandlerError>
+    std::expected<void, SourceError>
     writeToFile(const std::filesystem::path &path,
                 const std::string &xml);
 

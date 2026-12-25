@@ -11,7 +11,7 @@ export import junopl.common.location;
 export import junopl.diagnostics.sourcefile;
 export import junopl.diagnostics.diagnostic;
 export import junopl.parser.nodes;
-import junopl.ifilehandler;
+export import junopl.sourceprovider;
 
 export namespace JunoPL {
 /**
@@ -52,6 +52,8 @@ class ModuleLoader {
     };
 
   public:
+    explicit ModuleLoader(SourceProvider &sources);
+
     /**
     Loads `entry` and its transitive imports. Diagnostics are returned in
     Result::diagnostics; Result::root is null only when no AST could be
@@ -65,11 +67,12 @@ class ModuleLoader {
     /** Returns the FileId for a module, registering it in the file table. */
     int fileIdFor(const std::filesystem::path &canonicalPath);
     void addFileError(int fileId, const std::filesystem::path &path,
-                      const FileHandlerError &error);
+                      const SourceError &error);
 
+    SourceProvider &mSources;
     Result mResult;
     std::unordered_map<std::string, int> mFileIds; // canonical path -> FileId
     std::unordered_set<std::string> mProcessed;
-    std::vector<std::filesystem::path> mChain;     // modules in progress
+    std::vector<std::filesystem::path> mChain; // modules in progress
 };
 } // namespace JunoPL

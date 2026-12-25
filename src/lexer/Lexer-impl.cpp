@@ -1,12 +1,16 @@
 module;
+#include <cstddef>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 module junopl.lexer;
 import junopl.lexer.tokens;
 import junopl.lexer.tokens.identifier;
 
 namespace JunoPL {
 Lexer::Lexer() : mStateHandler(), mLine(0), mCol(0), mColStart(0), mLexeme() {}
-Lexer::Output Lexer::tokenize(IFileHandler &fileHandler, int fileId) {
+
+Lexer::Output Lexer::tokenize(std::string_view source, int fileId) {
     using StateResult = LexerStateHandler::Result;
     using StateAction = StateResult::Action;
 
@@ -15,19 +19,20 @@ Lexer::Output Lexer::tokenize(IFileHandler &fileHandler, int fileId) {
     mStateHandler.setFileId(fileId);
 
     reset();
-    auto c = fileHandler.read();
-    if (!c.has_value()) {
+    if (source.empty()) {
         return output;
     }
-    while (c.has_value()) {
+    std::size_t pos = 0;
+    while (pos < source.size()) {
+        const char c = source[pos];
         if (mLexeme.empty() && !mStateHandler.inCommentState()) {
             mColStart = mCol;
         }
-        StateResult result = mStateHandler.handle(c.value(), mLine, mCol);
+        StateResult result = mStateHandler.handle(c, mLine, mCol);
 
         switch (result.action) {
         case StateAction::CONTINUE:
-            mLexeme.push_back(c.value());
+            mLexeme.push_back(c);
             break;
         case StateAction::IGNORE:
             if (mStateHandler.inCommentState() && !mLexeme.empty()) {
@@ -37,7 +42,7 @@ Lexer::Output Lexer::tokenize(IFileHandler &fileHandler, int fileId) {
         case StateAction::REPLAY:
             continue;
         case StateAction::SAVE_TOKEN:
-            mLexeme.push_back(c.value());
+            mLexeme.push_back(c);
             saveToken(result.type, output);
             break;
         case StateAction::SAVE_REPLAY:
@@ -47,7 +52,7 @@ Lexer::Output Lexer::tokenize(IFileHandler &fileHandler, int fileId) {
             saveToken(result.type, output);
             break;
         case StateAction::INFER_TOKEN:
-            mLexeme.push_back(c.value());
+            mLexeme.push_back(c);
             saveToken(inferToken(mLexeme), output);
             break;
         case StateAction::INFER_TOKEN_REPLAY:
@@ -66,11 +71,11 @@ Lexer::Output Lexer::tokenize(IFileHandler &fileHandler, int fileId) {
         }
 
         mCol++;
-        if (c.value() == '\n') {
+        if (c == '\n') {
             mLine++;
             mCol = 0;
         }
-        c = fileHandler.read();
+        pos++;
     }
     if (mLexeme.empty()) {
         return output;
@@ -78,10 +83,9 @@ Lexer::Output Lexer::tokenize(IFileHandler &fileHandler, int fileId) {
     auto result = mStateHandler.handleEOF();
     switch (result.action) {
     case StateAction::CONTINUE:
-        output.errors.push_back(LexerError{mFileId,
-                                           LexerError::Type::UnclosedToken,
-                                           mLine, mCol,
-                                           "Unclosed token on EOF"});
+        output.errors.push_back(
+            LexerError{mFileId, LexerError::Type::UnclosedToken, mLine, mCol,
+                       "Unclosed token on EOF"});
         break;
     case StateAction::ERROR:
         if (!result.error.has_value()) {
@@ -113,7 +117,8 @@ void Lexer::reset() {
 void Lexer::saveToken(TokenType type, Output &output) {
     auto keywordToken = getKeyword(mLexeme);
     TokenType tokenType = keywordToken.value_or(type);
-    output.tokens.emplace_back(Token{tokenType, mLexeme, mLine, mColStart, mCol, mFileId});
+    output.tokens.emplace_back(
+        Token{tokenType, mLexeme, mLine, mColStart, mCol, mFileId});
     mColStart = mCol;
     mStateHandler.reset();
     mLexeme.clear();

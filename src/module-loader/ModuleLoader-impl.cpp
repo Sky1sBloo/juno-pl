@@ -10,33 +10,41 @@ module;
 module junopl.moduleloader;
 
 import junopl.common.location;
-import junopl.filehandler;
+import junopl.common.path;
 import junopl.lexer;
 import junopl.parser;
 import junopl.diagnostics.diagnostic;
 import junopl.diagnostics.sourcefile;
+import junopl.sourceprovider;
 
 namespace fs = std::filesystem;
 
 namespace {
-// Absolute, normalized spelling of `p`, used as the identity of a module for
-// the cycle and already-processed checks: "util.juno", "./util.juno" and
-// "../lib/util.juno" must all map to the same key.
-fs::path normalizePath(const fs::path &p) {
-    std::error_code ec;
-    fs::path abs = p.is_absolute() ? p : fs::absolute(p, ec);
-    if (ec) {
-        abs = p;
+std::vector<std::string> splitLines(const std::string &text) {
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        std::size_t end = text.find('\n', start);
+        if (end == std::string::npos) {
+            end = text.size();
+        }
+        std::string line = text.substr(start, end - start);
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back(); // CRLF files
+        }
+        lines.push_back(std::move(line));
+        if (end == text.size()) {
+            break;
+        }
+        start = end + 1;
     }
-    fs::path normalized = fs::weakly_canonical(abs, ec);
-    if (ec) {
-        return abs.lexically_normal();
-    }
-    return normalized;
+    return lines;
 }
 } // namespace
 
 namespace JunoPL {
+ModuleLoader::ModuleLoader(SourceProvider &sources) : mSources(sources) {}
+
 ModuleLoader::Result ModuleLoader::load(const fs::path &entry) {
     mResult = Result{};
     mFileIds.clear();
@@ -60,15 +68,15 @@ int ModuleLoader::fileIdFor(const fs::path &canonicalPath) {
 }
 
 void ModuleLoader::addFileError(int fileId, const fs::path &path,
-                                const FileHandlerError &error) {
+                                const SourceError &error) {
     std::string message =
         "cannot access file '" + path.string() + "': " + error.message();
     if (!error.osMessage.empty()) {
         message += " (" + error.osMessage + ")";
     }
-    mResult.diagnostics.push_back(Diagnostic{
-        std::move(message), SourceLocation{}, Diagnostic::Severity::Error, "",
-        fileId});
+    mResult.diagnostics.push_back(
+        Diagnostic{std::move(message), SourceLocation{},
+                   Diagnostic::Severity::Error, "", fileId});
 }
 
 void ModuleLoader::processModule(const fs::path &canonicalPath) {
@@ -79,28 +87,24 @@ void ModuleLoader::processModule(const fs::path &canonicalPath) {
     mProcessed.insert(canonicalPath.string());
 
     [&]() {
-        auto fileResult = FileHandler::open(canonicalPath);
-        if (!fileResult.has_value()) {
-            addFileError(fileId, canonicalPath, fileResult.error());
+        auto textResult = mSources.readText(canonicalPath);
+        if (!textResult.has_value()) {
+            addFileError(fileId, canonicalPath, textResult.error());
             return;
         }
-        auto &fileHandler = *fileResult;
 
-        // Read source once so every diagnostic can show a source snippet.
-        auto linesResult = FileHandler::readLines(canonicalPath);
-        if (!linesResult.has_value()) {
-            addFileError(fileId, canonicalPath, linesResult.error());
-            return;
-        }
-        mResult.files.at(fileId).sourceLines = std::move(*linesResult);
+        // Keep the source lines for diagnostics; read once and reuse the text
+        // for lexing.
+        mResult.files.at(fileId).sourceLines = splitLines(*textResult);
 
         Lexer lexer;
-        auto lexOutput = lexer.tokenize(fileHandler, fileId);
+        auto lexOutput = lexer.tokenize(*textResult, fileId);
         for (const auto &err : lexOutput.errors) {
             mResult.diagnostics.push_back(err.toDiagnostic());
         }
 
-        // For parsing even after lexer errors so a partial AST is still recovered.
+        // For parsing even after lexer errors so a partial AST is still
+        // recovered.
         Parser parser;
         auto output = parser.parse(lexOutput.tokens, fileId);
         for (const auto &err : output.errors) {
@@ -132,18 +136,17 @@ void ModuleLoader::processModule(const fs::path &canonicalPath) {
             // Prefer the path relative to the importing file, then the
             // cwd-relative spelling the user may have written.
             fs::path candidate = baseDir / importNode.path;
-            if (!FileHandler::exists(candidate)) {
+            if (!mSources.exists(candidate)) {
                 std::error_code ec;
                 fs::path cwdRelative = fs::absolute(importNode.path, ec);
-                if (!ec && FileHandler::exists(cwdRelative)) {
+                if (!ec && mSources.exists(cwdRelative)) {
                     candidate = cwdRelative;
                 }
             }
             const fs::path importPath = normalizePath(candidate);
             const int targetFileId = fileIdFor(importPath);
-            mResult.imports.push_back(
-                ImportEdge{fileId, importNode.loc, targetFileId,
-                           importNode.path});
+            mResult.imports.push_back(ImportEdge{
+                fileId, importNode.loc, targetFileId, importNode.path});
 
             if (std::find(mChain.begin(), mChain.end(), importPath) !=
                 mChain.end()) {

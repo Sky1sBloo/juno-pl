@@ -7,11 +7,10 @@ import junopl.lexer.tokens;
 import junopl.parser;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
-import junopl.tests.filehandler;
 
 TEST_CASE("Parser Event - basic") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -32,8 +31,8 @@ TEST_CASE("Parser Event - basic") {
 }
 
 TEST_CASE("Parser Event - with params") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on myReceive(msg, sender) { }");
+    std::string fileHandler;
+    fileHandler = ("program test; on myReceive(msg, sender) { }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -54,8 +53,8 @@ TEST_CASE("Parser Event - with params") {
 }
 
 TEST_CASE("Parser Receive - basic") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; receive 10809(port, data) { }");
+    std::string fileHandler;
+    fileHandler = ("program test; receive 10809(port, data) { }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -80,8 +79,8 @@ TEST_CASE("Parser Receive - basic") {
 }
 
 TEST_CASE("Parser Event - with body") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { var x = 1; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { var x = 1; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -100,8 +99,8 @@ TEST_CASE("Parser Event - with body") {
 }
 
 TEST_CASE("Parser Emit - basic") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { emit myEvent(); }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { emit myEvent(); }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -125,8 +124,8 @@ TEST_CASE("Parser Emit - basic") {
 }
 
 TEST_CASE("Parser Emit - with params") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { emit sendMessage(\"hello\", 42); }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { emit sendMessage(\"hello\", 42); }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -145,8 +144,8 @@ TEST_CASE("Parser Emit - with params") {
 }
 
 TEST_CASE("Parser Emit - to craft") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { emit ping() to craft; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { emit ping() to craft; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -164,8 +163,8 @@ TEST_CASE("Parser Emit - to craft") {
 }
 
 TEST_CASE("Parser Emit - to nearby") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { emit ping() to nearby; }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { emit ping() to nearby; }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -183,8 +182,8 @@ TEST_CASE("Parser Emit - to nearby") {
 }
 
 TEST_CASE("Parser Emit - qualified identifier") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { emit module.send(); }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { emit module.send(); }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
@@ -202,8 +201,8 @@ TEST_CASE("Parser Emit - qualified identifier") {
 }
 
 TEST_CASE("Parser Do - qualified identifier") {
-    JunoPL::Tests::FileHandlerTest fileHandler;
-    fileHandler.setSourceCode("program test; on start() { do module.doStuff(); }");
+    std::string fileHandler;
+    fileHandler = ("program test; on start() { do module.doStuff(); }");
 
     JunoPL::Lexer lexer;
     auto lexOutput = lexer.tokenize(fileHandler);
