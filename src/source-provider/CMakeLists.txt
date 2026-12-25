@@ -5,5 +5,8 @@ target_sources(juno-pl-source-provider
         FILES
             SourceError.cppm
             SourceProvider.cppm
+            FileSystemSource.cppm
+    PRIVATE
+        FileSystemSource.cpp
 )
 target_compile_features(juno-pl-source-provider PUBLIC cxx_std_23)
