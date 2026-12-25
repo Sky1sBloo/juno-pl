@@ -101,6 +101,14 @@ TEST_CASE("ModuleLoader returns files and no diagnostics on success") {
     CHECK(result.files[1].path.filename() == "util.juno");
     CHECK(result.files[1].sourceLines ==
           std::vector<std::string>{"program util; var u = 2;"});
+
+    REQUIRE(result.imports.size() == 1);
+    const auto &edge = result.imports[0];
+    CHECK(edge.fromFileId == 0);
+    CHECK(edge.targetFileId == 1);
+    CHECK(edge.path == "util.juno");
+    CHECK(edge.loc.fileId == 0);
+    CHECK(edge.loc.line == 0);
 }
 
 TEST_CASE("ModuleLoader keeps the partial AST when parsing fails") {
@@ -159,6 +167,14 @@ TEST_CASE("ModuleLoader continues after a missing import") {
     CHECK(result.files[1].sourceLines.empty());
     CHECK(result.files[2].path.filename() == "good.juno");
 
+    REQUIRE(result.imports.size() == 2);
+    CHECK(result.imports[0].fromFileId == 0);
+    CHECK(result.imports[0].targetFileId == 1);
+    CHECK(result.imports[0].path == "missing.juno");
+    CHECK(result.imports[1].fromFileId == 0);
+    CHECK(result.imports[1].targetFileId == 2);
+    CHECK(result.imports[1].path == "good.juno");
+
     bool foundAccessError = false;
     for (const auto &diagnostic : result.diagnostics) {
         if (diagnostic.message.find("cannot access file") !=
@@ -213,6 +229,13 @@ TEST_CASE("ModuleLoader records an import cycle and still merges the root") {
     CHECK(hasRootVariable(*result.root, "ax"));
     CHECK(hasRootVariable(*result.root, "bx"));
     REQUIRE(result.files.size() == 2);
+
+    REQUIRE(result.imports.size() == 2);
+    CHECK(result.imports[0].fromFileId == 0);
+    CHECK(result.imports[0].targetFileId == 1);
+    CHECK(result.imports[1].fromFileId == 1);
+    CHECK(result.imports[1].targetFileId == 0);
+    CHECK(result.imports[1].loc.fileId == 1);
 
     bool foundCycle = false;
     for (const auto &diagnostic : result.diagnostics) {

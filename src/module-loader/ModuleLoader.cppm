@@ -7,12 +7,25 @@ module;
 #include <vector>
 export module junopl.moduleloader;
 
+export import junopl.common.location;
 export import junopl.diagnostics.sourcefile;
 export import junopl.diagnostics.diagnostic;
 export import junopl.parser.nodes;
 import junopl.ifilehandler;
 
 export namespace JunoPL {
+/**
+A resolved import statement: which file contains the import, where it appears,
+and which file-table entry its target resolved to. Kept separately from the
+merged AST because RootNode::merge() drops ImportNodes.
+ */
+struct ImportEdge {
+    int fromFileId = -1;
+    SourceLocation loc;
+    int targetFileId = -1;
+    std::string path;
+};
+
 /**
 Loads an entry module and everything it imports into a single AST.
 
@@ -34,6 +47,8 @@ class ModuleLoader {
         // Indexed by Diagnostic::fileId (files[0] is the entry module).
         std::vector<SourceFile> files;
         std::vector<Diagnostic> diagnostics;
+        // One edge per import occurrence, including missing/cyclic targets.
+        std::vector<ImportEdge> imports;
     };
 
   public:

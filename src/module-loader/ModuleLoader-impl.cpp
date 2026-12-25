@@ -140,6 +140,10 @@ void ModuleLoader::processModule(const fs::path &canonicalPath) {
                 }
             }
             const fs::path importPath = normalizePath(candidate);
+            const int targetFileId = fileIdFor(importPath);
+            mResult.imports.push_back(
+                ImportEdge{fileId, importNode.loc, targetFileId,
+                           importNode.path});
 
             if (std::find(mChain.begin(), mChain.end(), importPath) !=
                 mChain.end()) {
