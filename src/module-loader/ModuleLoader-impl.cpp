@@ -67,7 +67,7 @@ void ModuleLoader::addFileError(int fileId, const fs::path &path,
         message += " (" + error.osMessage + ")";
     }
     mResult.diagnostics.push_back(Diagnostic{
-        std::move(message), SourceLocation{}, Diagnostic::Severity::Error,
+        std::move(message), SourceLocation{}, Diagnostic::Severity::Error, "",
         fileId});
 }
 
@@ -150,7 +150,7 @@ void ModuleLoader::processModule(const fs::path &canonicalPath) {
                 cycle += importPath.string();
                 mResult.diagnostics.push_back(
                     Diagnostic{"import cycle: " + cycle, importNode.loc,
-                               Diagnostic::Severity::Error, fileId});
+                               Diagnostic::Severity::Error, "", fileId});
                 continue;
             }
             if (mProcessed.contains(importPath.string())) {
