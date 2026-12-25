@@ -4,7 +4,7 @@ module;
 #include <string>
 #include <vector>
 export module junopl.sourceprovider;
-export import junopl.sourceerror;
+export import junopl.sourceprovider.error;
 
 export namespace JunoPL {
 /**

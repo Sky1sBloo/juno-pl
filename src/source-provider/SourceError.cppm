@@ -1,7 +1,7 @@
 module;
 #include <filesystem>
 #include <string>
-export module junopl.sourceerror;
+export module junopl.sourceprovider.error;
 
 export namespace JunoPL {
 enum class SourceErrorCode { NotFound, NotReadable, NotDirectory };
