@@ -10,7 +10,7 @@
 import junopl.compiler;
 import junopl.config;
 import junopl.diagnostics;
-import junopl.filehandler;
+import junopl.filesystemsource;
 import junopl.moduleloader;
 import junopl.parser.nodes;
 import junopl.projectgenerator;
@@ -156,7 +156,8 @@ int main(int argc, char *argv[]) {
     }
 
     // Load the entry file and everything it imports into one root AST.
-    JunoPL::ModuleLoader loader;
+    JunoPL::FileSystemSource sources;
+    JunoPL::ModuleLoader loader(sources);
     auto loadResult = loader.load(inputPath);
 
     const JunoPL::SourceLines noSourceLines;
@@ -164,15 +165,16 @@ int main(int argc, char *argv[]) {
         [&](const std::vector<JunoPL::Diagnostic> &diagnostics) {
             bool hasErrors = false;
             for (const auto &diagnostic : diagnostics) {
-                if (diagnostic.severity == JunoPL::Diagnostic::Severity::Error) {
+                if (diagnostic.severity ==
+                    JunoPL::Diagnostic::Severity::Error) {
                     hasErrors = true;
                 }
                 if (diagnostic.fileId >= 0 &&
                     diagnostic.fileId <
                         static_cast<int>(loadResult.files.size())) {
                     const auto &file =
-                        loadResult.files[static_cast<std::size_t>(
-                            diagnostic.fileId)];
+                        loadResult
+                            .files[static_cast<std::size_t>(diagnostic.fileId)];
                     JunoPL::printDiagnostic(std::cerr, file.path,
                                             file.sourceLines, diagnostic);
                 } else {
@@ -188,9 +190,9 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    const fs::path outputPath = outputDir / JunoPL::outputFileName(
-                                                config,
-                                                loadResult.root->programName);
+    const fs::path outputPath =
+        outputDir /
+        JunoPL::outputFileName(config, loadResult.root->programName);
 
     JunoPL::SemanticAnalyzer analyzer;
     auto diagnostics = analyzer.analyze(*loadResult.root);

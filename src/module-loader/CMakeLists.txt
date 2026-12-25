@@ -8,6 +8,6 @@ target_sources(juno-pl-module-loader
         ModuleLoader-impl.cpp
         )
 target_link_libraries(juno-pl-module-loader
-    PUBLIC juno-pl-diagnostics juno-pl-parse-nodes
-    PRIVATE juno-pl-common juno-pl-file-handler juno-pl-lexer juno-pl-parser juno-pl-semantic-analyzer)
+    PUBLIC juno-pl-diagnostics juno-pl-parse-nodes juno-pl-source-provider
+    PRIVATE juno-pl-common juno-pl-lexer juno-pl-parser juno-pl-semantic-analyzer)
 target_compile_features(juno-pl-module-loader PUBLIC cxx_std_23)

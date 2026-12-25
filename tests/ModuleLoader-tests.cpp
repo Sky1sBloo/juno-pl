@@ -9,7 +9,9 @@
 
 import junopl.diagnostics.diagnostic;
 import junopl.diagnostics.sourcefile;
+import junopl.filesystemsource;
 import junopl.moduleloader;
+import junopl.overlaysource;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
 
@@ -81,12 +83,12 @@ bool hasEventVariable(const JunoPL::RootNode &root, const std::string &name) {
 
 TEST_CASE("ModuleLoader returns files and no diagnostics on success") {
     TempDir dir;
-    const fs::path entry =
-        dir.write("main.juno",
-                  "program main; import \"util.juno\"; var x = 1;\n");
+    const fs::path entry = dir.write(
+        "main.juno", "program main; import \"util.juno\"; var x = 1;\n");
     dir.write("util.juno", "program util; var u = 2;\n");
 
-    JunoPL::ModuleLoader loader;
+    JunoPL::FileSystemSource sources;
+    JunoPL::ModuleLoader loader(sources);
     const auto result = loader.load(entry);
 
     REQUIRE(result.root);
@@ -113,11 +115,11 @@ TEST_CASE("ModuleLoader returns files and no diagnostics on success") {
 
 TEST_CASE("ModuleLoader keeps the partial AST when parsing fails") {
     TempDir dir;
-    const fs::path entry =
-        dir.write("main.juno",
-                  "program test; on start() { var x = ; var y = 2; }\n");
+    const fs::path entry = dir.write(
+        "main.juno", "program test; on start() { var x = ; var y = 2; }\n");
 
-    JunoPL::ModuleLoader loader;
+    JunoPL::FileSystemSource sources;
+    JunoPL::ModuleLoader loader(sources);
     const auto result = loader.load(entry);
 
     REQUIRE(result.root);
@@ -133,11 +135,11 @@ TEST_CASE("ModuleLoader keeps the partial AST when parsing fails") {
 
 TEST_CASE("ModuleLoader keeps the partial AST when lexing fails") {
     TempDir dir;
-    const fs::path entry =
-        dir.write("main.juno",
-                  "program test; on start() { var x = 1; @ var y = 2; }\n");
+    const fs::path entry = dir.write(
+        "main.juno", "program test; on start() { var x = 1; @ var y = 2; }\n");
 
-    JunoPL::ModuleLoader loader;
+    JunoPL::FileSystemSource sources;
+    JunoPL::ModuleLoader loader(sources);
     const auto result = loader.load(entry);
 
     REQUIRE(result.root);
@@ -151,12 +153,12 @@ TEST_CASE("ModuleLoader keeps the partial AST when lexing fails") {
 TEST_CASE("ModuleLoader continues after a missing import") {
     TempDir dir;
     const fs::path entry =
-        dir.write("main.juno",
-                  "program test;\nimport \"missing.juno\";\n"
-                  "import \"good.juno\";\nvar x = 1;\n");
+        dir.write("main.juno", "program test;\nimport \"missing.juno\";\n"
+                               "import \"good.juno\";\nvar x = 1;\n");
     dir.write("good.juno", "program good; var good = 2;\n");
 
-    JunoPL::ModuleLoader loader;
+    JunoPL::FileSystemSource sources;
+    JunoPL::ModuleLoader loader(sources);
     const auto result = loader.load(entry);
 
     REQUIRE(result.root);
@@ -190,13 +192,13 @@ TEST_CASE("ModuleLoader continues after a missing import") {
 TEST_CASE("ModuleLoader continues after an imported module has errors") {
     TempDir dir;
     const fs::path entry =
-        dir.write("main.juno",
-                  "program test; import \"bad.juno\"; "
-                  "import \"good.juno\"; var x = 1;\n");
+        dir.write("main.juno", "program test; import \"bad.juno\"; "
+                               "import \"good.juno\"; var x = 1;\n");
     dir.write("bad.juno", "program bad; on start() { var x = ; }\n");
     dir.write("good.juno", "program good; var good = 2;\n");
 
-    JunoPL::ModuleLoader loader;
+    JunoPL::FileSystemSource sources;
+    JunoPL::ModuleLoader loader(sources);
     const auto result = loader.load(entry);
 
     REQUIRE(result.root);
@@ -218,11 +220,11 @@ TEST_CASE("ModuleLoader continues after an imported module has errors") {
 TEST_CASE("ModuleLoader records an import cycle and still merges the root") {
     TempDir dir;
     const fs::path entry =
-        dir.write("a.juno",
-                  "program a; import \"b.juno\"; var ax = 1;\n");
+        dir.write("a.juno", "program a; import \"b.juno\"; var ax = 1;\n");
     dir.write("b.juno", "program b; import \"a.juno\"; var bx = 2;\n");
 
-    JunoPL::ModuleLoader loader;
+    JunoPL::FileSystemSource sources;
+    JunoPL::ModuleLoader loader(sources);
     const auto result = loader.load(entry);
 
     REQUIRE(result.root);
@@ -248,11 +250,41 @@ TEST_CASE("ModuleLoader records an import cycle and still merges the root") {
     CHECK(foundCycle);
 }
 
+TEST_CASE("ModuleLoader reads overlaid and overlay-only modules") {
+    TempDir dir;
+    const fs::path entry =
+        dir.write("main.juno", "program main; import \"util.juno\"; import "
+                               "\"fresh.juno\"; var x = 1;\n");
+    const fs::path util =
+        dir.write("util.juno", "program util; var onDisk = 2;\n");
+    const fs::path fresh = dir.path() / "fresh.juno";
+
+    JunoPL::FileSystemSource disk;
+    JunoPL::OverlaySource sources(disk);
+    sources.setText(util, "program util; var fromOverlay = 3;\n");
+    sources.setText(fresh, "program fresh; var freshVar = 4;\n");
+
+    JunoPL::ModuleLoader loader(sources);
+    const auto result = loader.load(entry);
+
+    REQUIRE(result.root);
+    CHECK(result.diagnostics.empty());
+    CHECK(hasRootVariable(*result.root, "fromOverlay"));
+    CHECK(hasRootVariable(*result.root, "freshVar"));
+    CHECK_FALSE(hasRootVariable(*result.root, "onDisk"));
+    REQUIRE(result.files.size() == 3);
+    CHECK(result.files[1].sourceLines ==
+          std::vector<std::string>{"program util; var fromOverlay = 3;"});
+    CHECK(result.files[2].sourceLines ==
+          std::vector<std::string>{"program fresh; var freshVar = 4;"});
+}
+
 TEST_CASE("ModuleLoader reports a missing entry file in the result") {
     TempDir dir;
     const fs::path entry = dir.path() / "missing.juno";
 
-    JunoPL::ModuleLoader loader;
+    JunoPL::FileSystemSource sources;
+    JunoPL::ModuleLoader loader(sources);
     const auto result = loader.load(entry);
 
     CHECK_FALSE(result.root);

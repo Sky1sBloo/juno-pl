@@ -1,11 +1,48 @@
 module;
+#include <cstddef>
+#include <expected>
+#include <filesystem>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 module junopl.lexer;
+import junopl.ifilehandler;
 import junopl.lexer.tokens;
 import junopl.lexer.tokens.identifier;
 
 namespace JunoPL {
+namespace {
+class StringFileHandler final : public IFileHandler {
+  public:
+    explicit StringFileHandler(std::string_view source) : mSource(source) {}
+
+    std::expected<char, FileHandlerError> read() override {
+        if (mPos >= mSource.size()) {
+            return std::unexpected(FileHandlerError{
+                FileHandlerErrorCode::FileEOF, std::filesystem::path{}, ""});
+        }
+        return mSource[mPos++];
+    }
+
+    std::expected<void, FileHandlerError> write(const std::string &) override {
+        return std::unexpected(
+            FileHandlerError{FileHandlerErrorCode::FileNotWritable,
+                             std::filesystem::path{}, ""});
+    }
+
+  private:
+    std::string_view mSource;
+    std::size_t mPos = 0;
+};
+} // namespace
+
 Lexer::Lexer() : mStateHandler(), mLine(0), mCol(0), mColStart(0), mLexeme() {}
+
+Lexer::Output Lexer::tokenize(std::string_view source, int fileId) {
+    StringFileHandler fileHandler(source);
+    return tokenize(fileHandler, fileId);
+}
+
 Lexer::Output Lexer::tokenize(IFileHandler &fileHandler, int fileId) {
     using StateResult = LexerStateHandler::Result;
     using StateAction = StateResult::Action;
@@ -78,10 +115,9 @@ Lexer::Output Lexer::tokenize(IFileHandler &fileHandler, int fileId) {
     auto result = mStateHandler.handleEOF();
     switch (result.action) {
     case StateAction::CONTINUE:
-        output.errors.push_back(LexerError{mFileId,
-                                           LexerError::Type::UnclosedToken,
-                                           mLine, mCol,
-                                           "Unclosed token on EOF"});
+        output.errors.push_back(
+            LexerError{mFileId, LexerError::Type::UnclosedToken, mLine, mCol,
+                       "Unclosed token on EOF"});
         break;
     case StateAction::ERROR:
         if (!result.error.has_value()) {
@@ -113,7 +149,8 @@ void Lexer::reset() {
 void Lexer::saveToken(TokenType type, Output &output) {
     auto keywordToken = getKeyword(mLexeme);
     TokenType tokenType = keywordToken.value_or(type);
-    output.tokens.emplace_back(Token{tokenType, mLexeme, mLine, mColStart, mCol, mFileId});
+    output.tokens.emplace_back(
+        Token{tokenType, mLexeme, mLine, mColStart, mCol, mFileId});
     mColStart = mCol;
     mStateHandler.reset();
     mLexeme.clear();

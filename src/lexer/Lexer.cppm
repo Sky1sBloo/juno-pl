@@ -1,5 +1,6 @@
 module;
 #include <string>
+#include <string_view>
 #include <vector>
 
 export module junopl.lexer;
@@ -20,6 +21,7 @@ class Lexer {
   public:
     Lexer();
     Output tokenize(IFileHandler &fileHandler, int fileId = -1);
+    Output tokenize(std::string_view source, int fileId = -1);
     void reset();
 
   private:
