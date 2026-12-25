@@ -1,11 +1,15 @@
 module;
 #include <expected>
 #include <filesystem>
+#include <string>
 #include <vector>
-export module junopl.sourceprovider.filesystemsource;
-import junopl.sourceprovider;
+export module junopl.filesystemsource;
+export import junopl.sourceprovider;
 
 export namespace JunoPL {
+/**
+SourceProvider backed by the real filesystem.
+*/
 class FileSystemSource : public SourceProvider {
   public:
     std::expected<std::string, SourceError>
