@@ -24,9 +24,8 @@ export class LexerError {
 
     Diagnostic toDiagnostic() const {
         return Diagnostic{mMessage,
-                          SourceLocation{mLine, mColumn, mColumn},
-                          Diagnostic::Severity::Error,
-                          mFileId};
+                          SourceLocation{mLine, mColumn, mColumn, mFileId},
+                          Diagnostic::Severity::Error, "", mFileId};
     }
 
   private:

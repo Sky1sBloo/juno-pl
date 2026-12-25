@@ -75,11 +75,12 @@ export struct Token {
     int line;
     int colStart;
     int colEnd;
+    int fileId;
 
     Token(TokenType type, const std::string &value = "", int line = -1,
-          int colStart = -1, int colEnd = -1)
+          int colStart = -1, int colEnd = -1, int fileId = -1)
         : type(type), value(value), line(line), colStart(colStart),
-          colEnd(colEnd) {}
+          colEnd(colEnd), fileId(fileId) {}
 
     static const Token &eof() {
         static const Token eofToken{TokenType::END_OF_FILE, ""};

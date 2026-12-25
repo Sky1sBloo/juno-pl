@@ -145,6 +145,27 @@ TEST_CASE("Semantic - unknown and misused calls") {
           "'Game.delay' is not defined in the standard library");
 }
 
+TEST_CASE("Semantic - diagnostics carry file id from source locations") {
+    JunoPL::Tests::FileHandlerTest fileHandler;
+    fileHandler.setSourceCode("program test; on start() { var x = unknownVar; }");
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(fileHandler, 23);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 23);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    auto diagnostics = analyzer.analyze(*parseOutput.root);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics[0].fileId == 23);
+    CHECK(diagnostics[0].loc.fileId == 23);
+    CHECK(diagnostics[0].loc.line == 0);
+}
+
 TEST_CASE("Semantic - orbit script parse") {
     JunoPL::Tests::FileHandlerTest fileHandler;
     fileHandler.setSourceCode(R"(

@@ -90,12 +90,13 @@ export class ParserError {
     void setFileId(int fileId) { mFileId = fileId; }
 
     SourceLocation location() const {
-        return SourceLocation{mToken.line, mToken.colStart, mToken.colEnd};
+        return SourceLocation{mToken.line, mToken.colStart, mToken.colEnd,
+                              mFileId};
     }
 
     Diagnostic toDiagnostic() const {
         return Diagnostic{mMessage, location(), Diagnostic::Severity::Error,
-                          mFileId};
+                          "", mFileId};
     }
 
     static ParserError EmptyTokenList() {

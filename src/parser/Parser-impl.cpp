@@ -116,7 +116,8 @@ bool Parser::isStatementSyncKeyword(TokenType tokenType) {
 }
 
 SourceLocation Parser::locationOf(const Token &token) {
-    return SourceLocation{token.line, token.colStart, token.colEnd};
+    return SourceLocation{token.line, token.colStart, token.colEnd,
+                          token.fileId};
 }
 
 void Parser::pushError(ParserError error) {

@@ -175,6 +175,25 @@ TEST_CASE("Lexer String Test") {
     }
 }
 
+TEST_CASE("Lexer stamps file id onto tokens") {
+    JunoPL::Tests::FileHandlerTest fileHandler;
+    fileHandler.setSourceCode("var x = 1;");
+
+    JunoPL::Lexer lexer;
+    auto output = lexer.tokenize(fileHandler, 17);
+    REQUIRE(output.errors.empty());
+    REQUIRE(output.tokens.size() == 5);
+    for (std::size_t i = 0; i < output.tokens.size(); ++i) {
+        CHECK(output.tokens.at(i).fileId == 17);
+    }
+
+    JunoPL::Tests::FileHandlerTest defaultFileHandler;
+    defaultFileHandler.setSourceCode("var x = 1;");
+    auto defaultOutput = lexer.tokenize(defaultFileHandler);
+    REQUIRE(defaultOutput.tokens.size() == 5);
+    CHECK(defaultOutput.tokens.at(0).fileId == -1);
+}
+
 TEST_CASE("Lexer EOF Test") {
     JunoPL::Tests::FileHandlerTest fileHandler;
     SUBCASE("No whitespace") {

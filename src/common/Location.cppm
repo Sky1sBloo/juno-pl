@@ -10,7 +10,8 @@ export struct SourceLocation {
     int line = -1;
     int colStart = -1;
     int colEnd = -1;
+    int fileId = -1;
 
     bool isValid() const { return line >= 0; }
 };
-} // namespace JunoPL
+}
