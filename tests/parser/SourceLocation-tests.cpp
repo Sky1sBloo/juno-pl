@@ -59,6 +59,7 @@ void checkLocation(const JunoPL::SourceLocation &loc,
     CHECK(loc.line == token.line);
     CHECK(loc.colStart == token.colStart);
     CHECK(loc.colEnd == token.colEnd);
+    CHECK(loc.fileId == token.fileId);
 }
 } // namespace
 
@@ -75,16 +76,17 @@ TEST_CASE("Source Location - root nodes") {
                              "expr e() g;\n");
 
     JunoPL::Lexer lexer;
-    auto lexOutput = lexer.tokenize(fileHandler);
+    auto lexOutput = lexer.tokenize(fileHandler, 11);
     REQUIRE(lexOutput.errors.empty());
 
     JunoPL::Parser parser;
-    auto parseOutput = parser.parse(lexOutput.tokens);
+    auto parseOutput = parser.parse(lexOutput.tokens, 11);
 
     CHECK(parseOutput.errors.empty());
     REQUIRE(parseOutput.root);
 
     const auto &root = *parseOutput.root;
+    CHECK(root.loc.fileId == 11);
     checkLocation(root.loc, findToken(lexOutput.tokens, JunoPL::TokenType::K_PROGRAM));
     CHECK(root.loc.line == 0);
 
@@ -94,6 +96,7 @@ TEST_CASE("Source Location - root nodes") {
     checkLocation(importNode.loc,
                   findToken(lexOutput.tokens, JunoPL::TokenType::K_IMPORT));
     CHECK(importNode.loc.line == 1);
+    CHECK(importNode.loc.fileId == 11);
 
     const auto &function = std::get<JunoPL::FunctionNode>(root.body.at(1));
     checkLocation(function.loc,
