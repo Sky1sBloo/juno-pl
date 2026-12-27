@@ -136,17 +136,47 @@ SourceLocation SemanticAnalyzer::rootEnd(const RootNode &root) {
     return end;
 }
 
+void SemanticAnalyzer::reset() {
+    mScopes.clear();
+    mCurrentScope = -1;
+    mDiagnostics.clear();
+    mFileNames.clear();
+    mValidateUses = false;
+}
+
 std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
-    return analyze(root, {});
+    return validate(root);
 }
 
 std::vector<Diagnostic>
 SemanticAnalyzer::analyze(const RootNode &root,
                           const std::vector<SourceFile> &files) {
-    mScopes.clear();
-    mCurrentScope = -1;
-    mDiagnostics.clear();
-    mFileNames.clear();
+    return validate(root, files);
+}
+
+void SemanticAnalyzer::collect(const RootNode &root) { collect(root, {}); }
+
+void SemanticAnalyzer::collect(const RootNode &root,
+                               const std::vector<SourceFile> &files) {
+    run(root, files, false);
+}
+
+std::vector<Diagnostic> SemanticAnalyzer::validate(const RootNode &root) {
+    return validate(root, {});
+}
+
+std::vector<Diagnostic>
+SemanticAnalyzer::validate(const RootNode &root,
+                           const std::vector<SourceFile> &files) {
+    run(root, files, true);
+    return std::move(mDiagnostics);
+}
+
+void SemanticAnalyzer::run(const RootNode &root,
+                           const std::vector<SourceFile> &files,
+                           bool validateUses) {
+    reset();
+    mValidateUses = validateUses;
     mFileNames.reserve(files.size());
     for (const auto &file : files) {
         mFileNames.push_back(file.path.string());
@@ -258,7 +288,6 @@ SemanticAnalyzer::analyze(const RootNode &root,
     }
 
     popScope(); // global scope
-    return std::move(mDiagnostics);
 }
 
 void SemanticAnalyzer::visitBody(const Body &body) {
@@ -272,6 +301,9 @@ void SemanticAnalyzer::visitBody(const Body &body) {
 }
 
 void SemanticAnalyzer::visitExpression(const Expression &expr) {
+    if (!mValidateUses) {
+        return;
+    }
     std::visit(
         Overload{
             [this](const Value &value) {
@@ -513,6 +545,9 @@ std::optional<Symbol> SemanticAnalyzer::lookup(const std::string &name) const {
 
 bool SemanticAnalyzer::expect(const std::string &name,
                               const SourceLocation &source) {
+    if (!mValidateUses) {
+        return true;
+    }
     if (auto symbol = lookup(name); !symbol.has_value()) {
         mDiagnostics.emplace_back(std::format("'{}' is not defined", name),
                                   source);
@@ -526,6 +561,9 @@ bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
                                        std::size_t argCount,
                                        JunoSTL::Operations op,
                                        const SourceLocation &source) {
+    if (!mValidateUses) {
+        return true;
+    }
     if (auto func = JunoSTL::find(qualifier, identifier, op);
         func.has_value()) {
         if (!func->accepts(argCount)) {
@@ -554,9 +592,12 @@ bool SemanticAnalyzer::declare(Symbol symbol) {
     auto &scope = mScopes[static_cast<std::size_t>(mCurrentScope)];
     auto &symbols = scope.symbols;
     if (auto existing = symbols.find(symbol.name); existing != symbols.end()) {
-        mDiagnostics.emplace_back(
-            std::format("'{}' is already declared in this scope", symbol.name),
-            symbol.declaredAt);
+        if (mValidateUses) {
+            mDiagnostics.emplace_back(
+                std::format("'{}' is already declared in this scope",
+                            symbol.name),
+                symbol.declaredAt);
+        }
         return false;
     }
     symbols.emplace(symbol.name, std::move(symbol));

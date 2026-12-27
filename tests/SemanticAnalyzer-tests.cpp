@@ -343,6 +343,45 @@ TEST_CASE("Semantic - symbol metadata") {
     CHECK(foundLocal);
 }
 
+TEST_CASE("Semantic - collect without validation and reset") {
+    std::string source = "program test;\n"
+                         "var value = unknown;\n"
+                         "instr foo() {\n"
+                         "    do Game.delay(1, 2);\n"
+                         "    var local = 1;\n"
+                         "    var local = 2;\n"
+                         "}\n";
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 2);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 2);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    analyzer.collect(*parseOutput.root);
+    REQUIRE(!analyzer.scopes().empty());
+    CHECK(analyzer.scopes().front().symbols.contains("value"));
+    CHECK(analyzer.scopes().front().symbols.contains("foo"));
+    CHECK(analyzer.symbolsAtPosition(2, 4, 10).contains("local"));
+    CHECK(analyzer.symbolsAtPosition(2, 4, 10).contains("value"));
+
+    analyzer.reset();
+    CHECK(analyzer.scopes().empty());
+    CHECK(analyzer.symbolsAtPosition(2, 4, 10).empty());
+
+    auto diagnostics = analyzer.validate(*parseOutput.root);
+    REQUIRE(diagnostics.size() == 3);
+    CHECK(diagnostics[0].message == "'unknown' is not defined");
+    CHECK(diagnostics[1].message ==
+          "'Game.delay' expects 1 argument, got 2");
+    CHECK(diagnostics[2].message == "'local' is already declared in this scope");
+    CHECK(!analyzer.scopes().empty());
+}
+
 TEST_CASE("Semantic - orbit script parse") {
     std::string fileHandler;
     fileHandler = (R"(

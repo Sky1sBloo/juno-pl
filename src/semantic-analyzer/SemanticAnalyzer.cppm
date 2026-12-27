@@ -17,9 +17,9 @@ namespace JunoPL {
 export class SemanticAnalyzer {
   public:
     /**
-Runs both passes over the program and returns every diagnostic found.
-Invariant: analyze() pushes the global scope before anything else, so
-declare() and lookup() are only valid while at least that scope exists.
+    Runs both passes over the program and returns every diagnostic found.
+    Invariant: analyze() pushes the global scope before anything else, so
+    declare() and lookup() are only valid while at least that scope exists.
      */
     std::vector<Diagnostic> analyze(const RootNode &root);
 
@@ -29,6 +29,28 @@ declare() and lookup() are only valid while at least that scope exists.
      */
     std::vector<Diagnostic>
     analyze(const RootNode &root, const std::vector<SourceFile> &files);
+
+    /**
+    Clears all collected state so the analyzer can be reused for a fresh
+    request.
+     */
+    void reset();
+
+    /**
+    Collects the scope tree and symbols without validating uses or producing
+    diagnostics. Use this for completion/hover/signature queries.
+     */
+    void collect(const RootNode &root);
+    void collect(const RootNode &root, const std::vector<SourceFile> &files);
+
+    /**
+    Rebuilds the scope tree and runs the use-validation checks, returning all
+    diagnostics. Equivalent to analyze(); useful when collect() and validation
+    are requested separately.
+     */
+    std::vector<Diagnostic> validate(const RootNode &root);
+    std::vector<Diagnostic>
+    validate(const RootNode &root, const std::vector<SourceFile> &files);
 
     /** The flattened scope tree collected by the last analyze() call. */
     const std::vector<Scope> &scopes() const { return mScopes; }
@@ -48,6 +70,10 @@ declare() and lookup() are only valid while at least that scope exists.
     void visitBody(const Body &body);
     void visitStatement(const Statements &stmt);
     void visitExpression(const Expression &expr);
+
+    // Shared traversal; validates uses and emits diagnostics when requested.
+    void run(const RootNode &root, const std::vector<SourceFile> &files,
+             bool validateUses);
 
     // Scope tree
     void pushScope(const SourceRange &range);
@@ -95,5 +121,6 @@ declare() and lookup() are only valid while at least that scope exists.
     std::vector<Diagnostic> mDiagnostics;
     std::vector<std::string> mFileNames;
     int mLoopDepth{0};
+    bool mValidateUses{false};
 };
 }
