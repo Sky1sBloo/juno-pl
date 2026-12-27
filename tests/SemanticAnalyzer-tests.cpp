@@ -1,4 +1,5 @@
 #include "doctest.h"
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -7,6 +8,7 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.semantic;
 import junopl.diagnostics.diagnostic;
+import junopl.diagnostics.sourcefile;
 
 namespace {
 std::vector<JunoPL::Diagnostic> analyze(const std::string &source) {
@@ -163,6 +165,221 @@ TEST_CASE("Semantic - diagnostics carry file id from source locations") {
     CHECK(diagnostics[0].fileId == 23);
     CHECK(diagnostics[0].loc.fileId == 23);
     CHECK(diagnostics[0].loc.line == 0);
+}
+
+TEST_CASE("Semantic - collected scope tree") {
+    std::string source = R"(
+program test;
+var global = 1;
+instr foo(arg) {
+    var local = arg;
+}
+on start() {
+    while (true) {
+        var inside = 1;
+        break;
+    }
+}
+)";
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 5);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 5);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    REQUIRE(analyzer.analyze(*parseOutput.root).empty());
+
+    const auto &scopes = analyzer.scopes();
+    REQUIRE(scopes.size() >= 6);
+    CHECK(scopes[0].parent == -1);
+    CHECK(scopes[0].range.fileId == 5);
+    CHECK(scopes[0].symbols.contains("global"));
+    CHECK(scopes[0].symbols.contains("foo"));
+
+    bool foundForLoop = false;
+    bool foundFunctionBody = false;
+    for (const auto &scope : scopes) {
+        if (scope.parent >= 0) {
+            CHECK(scope.parent < static_cast<int>(scopes.size()));
+        }
+        if (scope.symbols.contains("inside")) {
+            foundForLoop = true;
+            CHECK(scope.range.fileId == 5);
+            CHECK(scope.range.start.isValid());
+            CHECK(scope.range.end.isValid());
+            CHECK(scope.parent >= 0);
+            const auto &parent = scopes[static_cast<std::size_t>(scope.parent)];
+            CHECK(parent.symbols.contains("start") == false);
+        }
+        if (scope.symbols.contains("local")) {
+            foundFunctionBody = true;
+            CHECK(scope.parent >= 0);
+            const auto &parent = scopes[static_cast<std::size_t>(scope.parent)];
+            CHECK(parent.symbols.contains("arg"));
+        }
+    }
+    CHECK(foundForLoop);
+    CHECK(foundFunctionBody);
+}
+
+TEST_CASE("Semantic - symbols at position") {
+    std::string source = "program test;\n"
+                         "var global = 1;\n"
+                         "instr foo(param) {\n"
+                         "    var before = 1;\n"
+                         "    var after = 2;\n"
+                         "    var use = before;\n"
+                         "}\n"
+                         "var hoisted = global;\n";
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 7);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 7);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    REQUIRE(analyzer.analyze(*parseOutput.root).empty());
+
+    // Inside foo's body, before "var after" is declared.
+    auto beforeAfter = analyzer.symbolsAtPosition(7, 4, 0);
+    CHECK(beforeAfter.contains("param"));
+    CHECK(beforeAfter.contains("before"));
+    CHECK_FALSE(beforeAfter.contains("after"));
+    CHECK_FALSE(beforeAfter.contains("use"));
+    // Top-level symbols are hoisted and visible regardless of source order.
+    CHECK(beforeAfter.contains("global"));
+    CHECK(beforeAfter.contains("foo"));
+    CHECK(beforeAfter.contains("hoisted"));
+
+    // After "var after = 2;" has been declared.
+    auto afterAfter = analyzer.symbolsAtPosition(7, 4, 20);
+    CHECK(afterAfter.contains("after"));
+    CHECK_FALSE(afterAfter.contains("use"));
+
+    // After "var use = before;".
+    auto afterUse = analyzer.symbolsAtPosition(7, 5, 20);
+    CHECK(afterUse.contains("after"));
+    CHECK(afterUse.contains("use"));
+
+    // A position in another file has no matching scope.
+    CHECK(analyzer.symbolsAtPosition(99, 4, 20).empty());
+}
+
+TEST_CASE("Semantic - symbol metadata") {
+    std::string source = "program test;\n"
+                         "instr add(a) {\n"
+                         "    var local = a;\n"
+                         "}\n"
+                         "expr twice(x) x + x;\n"
+                         "var value = 1;\n"
+                         "list items = [1];\n"
+                         "on start(flag) {\n"
+                         "    do Game.display(flag);\n"
+                         "}\n";
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 3);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 3);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    std::vector<JunoPL::SourceFile> files(4);
+    files[3].path = "/tmp/demo.juno";
+
+    JunoPL::SemanticAnalyzer analyzer;
+    REQUIRE(analyzer.analyze(*parseOutput.root, files).empty());
+    REQUIRE(!analyzer.scopes().empty());
+
+    const auto &global = analyzer.scopes().front().symbols;
+
+    const auto &add = global.at("add");
+    CHECK(add.kind == JunoPL::Symbol::Kind::Instruction);
+    CHECK(add.arity == 1);
+    CHECK(add.parameters == std::vector<std::string>{"a"});
+    CHECK(add.fileName == "/tmp/demo.juno");
+    CHECK(add.declaredAt.fileId == 3);
+    CHECK_FALSE(add.docs.has_value());
+
+    const auto &twice = global.at("twice");
+    CHECK(twice.kind == JunoPL::Symbol::Kind::Expression);
+    CHECK(twice.arity == 1);
+    CHECK(twice.parameters == std::vector<std::string>{"x"});
+
+    CHECK(global.at("value").kind == JunoPL::Symbol::Kind::Variable);
+    CHECK(global.at("items").kind == JunoPL::Symbol::Kind::List);
+
+    const auto &start = global.at("start");
+    CHECK(start.kind == JunoPL::Symbol::Kind::Event);
+    CHECK(start.arity == 1);
+    CHECK(start.parameters == std::vector<std::string>{"flag"});
+
+    bool foundParameter = false;
+    bool foundLocal = false;
+    for (const auto &scope : analyzer.scopes()) {
+        if (auto it = scope.symbols.find("a"); it != scope.symbols.end()) {
+            foundParameter = it->second.kind == JunoPL::Symbol::Kind::Parameter;
+            CHECK(it->second.fileName == "/tmp/demo.juno");
+        }
+        if (auto it = scope.symbols.find("local"); it != scope.symbols.end()) {
+            foundLocal = it->second.kind == JunoPL::Symbol::Kind::Variable;
+            CHECK(it->second.fileName == "/tmp/demo.juno");
+        }
+        if (auto it = scope.symbols.find("flag"); it != scope.symbols.end()) {
+            CHECK(it->second.kind == JunoPL::Symbol::Kind::Parameter);
+        }
+    }
+    CHECK(foundParameter);
+    CHECK(foundLocal);
+}
+
+TEST_CASE("Semantic - collect without validation and reset") {
+    std::string source = "program test;\n"
+                         "var value = unknown;\n"
+                         "instr foo() {\n"
+                         "    do Game.delay(1, 2);\n"
+                         "    var local = 1;\n"
+                         "    var local = 2;\n"
+                         "}\n";
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 2);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 2);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    analyzer.collect(*parseOutput.root);
+    REQUIRE(!analyzer.scopes().empty());
+    CHECK(analyzer.scopes().front().symbols.contains("value"));
+    CHECK(analyzer.scopes().front().symbols.contains("foo"));
+    CHECK(analyzer.symbolsAtPosition(2, 4, 10).contains("local"));
+    CHECK(analyzer.symbolsAtPosition(2, 4, 10).contains("value"));
+
+    analyzer.reset();
+    CHECK(analyzer.scopes().empty());
+    CHECK(analyzer.symbolsAtPosition(2, 4, 10).empty());
+
+    auto diagnostics = analyzer.validate(*parseOutput.root);
+    REQUIRE(diagnostics.size() == 3);
+    CHECK(diagnostics[0].message == "'unknown' is not defined");
+    CHECK(diagnostics[1].message ==
+          "'Game.delay' expects 1 argument, got 2");
+    CHECK(diagnostics[2].message == "'local' is already declared in this scope");
+    CHECK(!analyzer.scopes().empty());
 }
 
 TEST_CASE("Semantic - orbit script parse") {

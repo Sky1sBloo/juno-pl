@@ -14,4 +14,14 @@ export struct SourceLocation {
 
     bool isValid() const { return line >= 0; }
 };
+
+/**
+Half-open source extent within one file. `start` and `end` are locations in
+the file identified by `fileId`; an invalid `end` means the range is open.
+ */
+export struct SourceRange {
+    int fileId = -1;
+    SourceLocation start;
+    SourceLocation end;
+};
 }

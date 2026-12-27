@@ -195,7 +195,7 @@ int main(int argc, char *argv[]) {
         JunoPL::outputFileName(config, loadResult.root->programName);
 
     JunoPL::SemanticAnalyzer analyzer;
-    auto diagnostics = analyzer.analyze(*loadResult.root);
+    auto diagnostics = analyzer.analyze(*loadResult.root, loadResult.files);
     if (!diagnostics.empty()) {
         std::cerr << "Semantic errors:\n";
         if (printDiagnostics(diagnostics)) {
