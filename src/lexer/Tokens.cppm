@@ -85,21 +85,38 @@ export struct Token {
     }
 };
 
+export struct Comment {
+    enum class Kind { LINE, BLOCK };
+
+    Kind kind;
+    bool isDoc;
+    std::string text;
+    SourceRange locRange;
+};
+
 /**
 Class for handling multiple tokens for the parser
+Additionally contains comments for docs attachment to functions
  */
 export class TokenList {
   private:
     std::vector<Token> mTokens;
+    std::vector<Comment> mComments;
     std::size_t idx{0};
 
   public:
+    // Tokens
     void push_back(const Token &token) { mTokens.push_back(token); }
     template <typename... Args> Token &emplace_back(Args &&...args) {
         return mTokens.emplace_back(std::forward<Args>(args)...);
     }
-    const Token &at(std::size_t pos) const { return mTokens.at(pos); }
 
+    [[nodiscard]]
+    const Token &at(std::size_t pos) const {
+        return mTokens.at(pos);
+    }
+
+    [[nodiscard]]
     const Token &current() const {
         return empty() ? Token::eof() : mTokens[idx];
     }
@@ -108,8 +125,27 @@ export class TokenList {
     }
     void advance() { idx += idx < mTokens.size(); }
 
-    bool empty() const { return idx >= mTokens.size(); }
-    std::size_t size() const { return mTokens.size(); }
+    [[nodiscard]]
+    bool empty() const {
+        return idx >= mTokens.size();
+    }
+    [[nodiscard]]
+    std::size_t size() const {
+        return mTokens.size();
+    }
+
+    // Comments
+    void pushComment(const Comment &comment) { mComments.push_back(comment); }
+
+    [[nodiscard]]
+    std::span<const Comment> comments() const {
+        return mComments;
+    }
+
+    [[nodiscard]]
+    const Comment &commentsAt(std::size_t pos) const {
+        return mComments.at(pos);
+    }
 };
 
 }
