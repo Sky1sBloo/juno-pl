@@ -102,6 +102,7 @@ export class TokenList {
   private:
     std::vector<Token> mTokens;
     std::vector<Comment> mComments;
+    std::vector<bool> mClaimedComments;
     std::size_t idx{0};
 
   public:
@@ -135,16 +136,32 @@ export class TokenList {
     }
 
     // Comments
-    void pushComment(const Comment &comment) { mComments.push_back(comment); }
+    void pushComment(Comment comment) {
+        mComments.push_back(std::move(comment));
+        mClaimedComments.push_back(false);
+    }
 
     [[nodiscard]]
     std::span<const Comment> comments() const {
-        return mComments;
+        return {mComments.data(), mComments.size()};
     }
 
     [[nodiscard]]
     const Comment &commentsAt(std::size_t pos) const {
         return mComments.at(pos);
+    }
+
+    bool claimComment(std::size_t pos) {
+        if (pos >= mComments.size() || mClaimedComments[pos]) {
+            return false;
+        }
+        mClaimedComments[pos] = true;
+        return true;
+    }
+
+    [[nodiscard]]
+    bool isCommentClaimed(std::size_t pos) const {
+        return pos < mClaimedComments.size() && mClaimedComments[pos];
     }
 };
 

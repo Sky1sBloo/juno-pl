@@ -193,6 +193,89 @@ TEST_CASE("Lexer stamps file id onto tokens") {
     CHECK(defaultOutput.tokens.at(0).loc.fileId == -1);
 }
 
+TEST_CASE("Lexer comments and documentation") {
+    std::string source =
+        "/// doc line\n"
+        "/// second line\n"
+        "instr add() {}\n"
+        "/** block doc */\n"
+        "var x = 1;\n"
+        "// ordinary\n"
+        "/* ordinary block */\n"
+        "/**/\n"
+        "var y = 2; /// trailing\n"
+        "/**\n"
+        " * multi line\n"
+        " */\n"
+        "var z = 3;\n";
+
+    JunoPL::Lexer lexer;
+    auto output = lexer.tokenize(source, 5);
+    REQUIRE(output.errors.empty());
+    REQUIRE(output.tokens.comments().size() == 8);
+    REQUIRE(output.tokens.size() == 21);
+
+    const auto &comments = output.tokens.comments();
+
+    CHECK(comments[0].kind == JunoPL::Comment::Kind::LINE);
+    CHECK(comments[0].isDoc);
+    CHECK(comments[0].text == " doc line");
+    CHECK(comments[0].locRange.fileId == 5);
+    CHECK(comments[0].locRange.start.line == 0);
+    CHECK(comments[0].locRange.end.line == 0);
+
+    CHECK(comments[1].kind == JunoPL::Comment::Kind::LINE);
+    CHECK(comments[1].isDoc);
+    CHECK(comments[1].text == " second line");
+    CHECK(comments[1].locRange.start.line == 1);
+
+    CHECK(comments[2].kind == JunoPL::Comment::Kind::BLOCK);
+    CHECK(comments[2].isDoc);
+    CHECK(comments[2].text == " block doc ");
+    CHECK(comments[2].locRange.start.line == 3);
+    CHECK(comments[2].locRange.end.line == 3);
+
+    CHECK(comments[3].kind == JunoPL::Comment::Kind::LINE);
+    CHECK_FALSE(comments[3].isDoc);
+    CHECK(comments[3].text == " ordinary");
+
+    CHECK(comments[4].kind == JunoPL::Comment::Kind::BLOCK);
+    CHECK_FALSE(comments[4].isDoc);
+    CHECK(comments[4].text == " ordinary block ");
+
+    CHECK(comments[5].kind == JunoPL::Comment::Kind::BLOCK);
+    CHECK_FALSE(comments[5].isDoc);
+    CHECK(comments[5].text.empty());
+
+    // A trailing doc comment is not standalone, so it is not documentation.
+    CHECK(comments[6].kind == JunoPL::Comment::Kind::LINE);
+    CHECK_FALSE(comments[6].isDoc);
+    CHECK(comments[6].text == " trailing");
+
+    CHECK(comments[7].kind == JunoPL::Comment::Kind::BLOCK);
+    CHECK(comments[7].isDoc);
+    CHECK(comments[7].locRange.start.line == 9);
+    CHECK(comments[7].locRange.end.line == 11);
+    CHECK(comments[7].text.find("multi line") != std::string::npos);
+}
+
+TEST_CASE("Lexer doc comment at EOF without newline") {
+    std::string source = "/// final docs";
+    JunoPL::Lexer lexer;
+    auto output = lexer.tokenize(source, 9);
+    REQUIRE(output.errors.empty());
+    REQUIRE(output.tokens.size() == 0);
+    REQUIRE(output.tokens.comments().size() == 1);
+    const auto &comment = output.tokens.comments()[0];
+    CHECK(comment.kind == JunoPL::Comment::Kind::LINE);
+    CHECK(comment.isDoc);
+    CHECK(comment.text == " final docs");
+    CHECK(comment.locRange.fileId == 9);
+    CHECK(comment.locRange.start.line == 0);
+    CHECK(comment.locRange.end.line == 0);
+    CHECK(comment.locRange.end.colEnd == 14);
+}
+
 TEST_CASE("Lexer EOF Test") {
     std::string fileHandler;
     SUBCASE("No whitespace") {
