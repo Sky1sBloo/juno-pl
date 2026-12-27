@@ -13,6 +13,7 @@ using StatementsHandle = std::unique_ptr<Statements>;
 export struct Body {
     std::vector<StatementsHandle> body;
     SourceLocation loc;
+    SourceLocation endLoc;
 };
 
 export struct VarDeclaration {

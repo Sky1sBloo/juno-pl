@@ -16,8 +16,137 @@ template <class... Ts> struct Overload : Ts... {
 };
 
 namespace JunoPL {
+namespace {
+SourceRange makeRange(const SourceLocation &start,
+                      const SourceLocation &end = {}) {
+    SourceRange range;
+    range.fileId = start.fileId >= 0 ? start.fileId : end.fileId;
+    range.start = start;
+    range.end = end;
+    if (range.end.isValid() && range.end.fileId < 0) {
+        range.end.fileId = range.fileId;
+    }
+    return range;
+}
+
+// Advance `latest` to `candidate` if `candidate` appears later in source order
+// (larger line, then larger ending column).
+void includeLocation(SourceLocation &latest, const SourceLocation &candidate) {
+    if (!candidate.isValid()) {
+        return;
+    }
+    if (!latest.isValid() || candidate.line > latest.line ||
+        (candidate.line == latest.line &&
+         candidate.colEnd > latest.colEnd)) {
+        latest = candidate;
+    }
+}
+
+// Returns the farthest source location covered by `expr`, combining the
+// expression's own location with the locations of all nested subexpressions.
+SourceLocation expressionEnd(const Expression &expr) {
+    SourceLocation end = expr.loc();
+    std::visit(
+        Overload{
+            [&](const CallExpression &call) {
+                for (const auto &param : call.params) {
+                    if (param) {
+                        includeLocation(end, expressionEnd(*param));
+                    }
+                }
+            },
+            [&](const ListIndex &listIndex) {
+                if (listIndex.index) {
+                    includeLocation(end, expressionEnd(*listIndex.index));
+                }
+            },
+            [&](const BinaryOp &binOp) {
+                if (binOp.lhs) {
+                    includeLocation(end, expressionEnd(*binOp.lhs));
+                }
+                if (binOp.rhs) {
+                    includeLocation(end, expressionEnd(*binOp.rhs));
+                }
+            },
+            [&](const UnaryOp &unOp) {
+                if (unOp.value) {
+                    includeLocation(end, expressionEnd(*unOp.value));
+                }
+            },
+            [&](const TernaryOp &ternary) {
+                if (ternary.condition) {
+                    includeLocation(end, expressionEnd(*ternary.condition));
+                }
+                if (ternary.valueIfTrue) {
+                    includeLocation(end, expressionEnd(*ternary.valueIfTrue));
+                }
+                if (ternary.valueIfFalse) {
+                    includeLocation(end, expressionEnd(*ternary.valueIfFalse));
+                }
+            },
+            [](const auto &) {},
+        },
+        expr.value);
+    return end;
+}
+
+// Returns the farthest source location covered by the root program, used as
+// the end of the global scope's range.
+SourceLocation rootEnd(const RootNode &root) {
+    SourceLocation end = root.loc;
+    for (const auto &node : root.body) {
+        std::visit(
+            Overload{
+                [&](const ImportNode &importNode) {
+                    includeLocation(end, importNode.loc);
+                },
+                [&](const EventNode &event) {
+                    includeLocation(end, event.body.endLoc.isValid()
+                                             ? event.body.endLoc
+                                             : event.loc);
+                },
+                [&](const ReceiveSocketNode &recv) {
+                    includeLocation(end, recv.body.endLoc.isValid()
+                                             ? recv.body.endLoc
+                                             : recv.loc);
+                },
+                [&](const FunctionNode &func) {
+                    includeLocation(end, func.body.endLoc.isValid()
+                                             ? func.body.endLoc
+                                             : func.loc);
+                },
+                [&](const VarDeclaration &varDecl) {
+                    includeLocation(end, varDecl.value
+                                             ? expressionEnd(*varDecl.value)
+                                             : varDecl.loc);
+                },
+                [&](const CustomExpression &expr) {
+                    includeLocation(end, expr.expression
+                                             ? expressionEnd(*expr.expression)
+                                             : expr.loc);
+                },
+                [&](const ListDeclaration &listDecl) {
+                    if (listDecl.values.empty()) {
+                        includeLocation(end, listDecl.loc);
+                    }
+                    for (const auto &value : listDecl.values) {
+                        if (value) {
+                            includeLocation(end, expressionEnd(*value));
+                        }
+                    }
+                },
+            },
+            node);
+    }
+    return end;
+}
+} // namespace
+
 std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
-    pushScope(); // global scope
+    mScopes.clear();
+    mCurrentScope = -1;
+    mDiagnostics.clear();
+    pushScope(makeRange(root.loc, rootEnd(root))); // global scope
 
     // Pass 1: hoist / declare every top-level symbol so definitions can be
     // referenced from anywhere, regardless of source order.
@@ -63,7 +192,7 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
                     // resolved by the file reader
                 },
                 [this](const EventNode &event) {
-                    pushScope();
+                    pushScope(makeRange(event.loc, event.body.endLoc));
                     for (const auto &param : event.params) {
                         declare(Symbol{param, Symbol::Kind::VALUE, 0,
                                        event.loc});
@@ -72,7 +201,7 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
                     popScope();
                 },
                 [this](const ReceiveSocketNode &recv) {
-                    pushScope();
+                    pushScope(makeRange(recv.loc, recv.body.endLoc));
                     for (const auto &param : recv.params) {
                         declare(Symbol{param, Symbol::Kind::VALUE, 0,
                                        recv.loc});
@@ -81,7 +210,7 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
                     popScope();
                 },
                 [this](const FunctionNode &func) {
-                    pushScope();
+                    pushScope(makeRange(func.loc, func.body.endLoc));
                     for (const auto &param : func.params) {
                         declare(Symbol{param, Symbol::Kind::VALUE, 0,
                                        func.loc});
@@ -95,7 +224,10 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
                     }
                 },
                 [this](const CustomExpression &expr) {
-                    pushScope();
+                    pushScope(makeRange(
+                        expr.loc, expr.expression
+                                      ? expressionEnd(*expr.expression)
+                                      : expr.loc));
                     for (const auto &param : expr.params) {
                         declare(Symbol{param, Symbol::Kind::VALUE, 0,
                                        expr.loc});
@@ -119,7 +251,7 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
 }
 
 void SemanticAnalyzer::visitBody(const Body &body) {
-    pushScope();
+    pushScope(makeRange(body.loc, body.endLoc));
     for (const auto &statement : body.body) {
         if (statement) {
             visitStatement(*statement);
@@ -241,7 +373,7 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                      visitBody(whileLoop.body);
                  },
                  [this](const ForLoop &forLoop) {
-                     pushScope();
+                     pushScope(makeRange(forLoop.loc, forLoop.body.endLoc));
                      declare(Symbol{forLoop.iterator, Symbol::Kind::VALUE, 0,
                                     forLoop.loc});
                      visitExpression(*forLoop.start);
@@ -257,16 +389,30 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
         statement.statement);
 }
 
-void SemanticAnalyzer::pushScope() { mScopes.emplace_back(); }
+void SemanticAnalyzer::pushScope(const SourceRange &range) {
+    Scope scope;
+    scope.parent = mCurrentScope;
+    scope.range = range;
+    scope.order = mScopes.size();
+    mScopes.push_back(std::move(scope));
+    mCurrentScope = static_cast<int>(mScopes.size()) - 1;
+}
 
-void SemanticAnalyzer::popScope() { mScopes.pop_back(); }
+void SemanticAnalyzer::popScope() {
+    if (mCurrentScope >= 0) {
+        mCurrentScope = mScopes[static_cast<std::size_t>(mCurrentScope)].parent;
+    }
+}
 
 std::optional<Symbol> SemanticAnalyzer::lookup(const std::string &name) const {
-    for (auto scope = mScopes.rbegin(); scope != mScopes.rend(); ++scope) {
-        auto found = scope->symbols.find(name);
-        if (found != scope->symbols.end()) {
+    int scopeIndex = mCurrentScope;
+    while (scopeIndex >= 0) {
+        const auto &scope = mScopes[static_cast<std::size_t>(scopeIndex)];
+        auto found = scope.symbols.find(name);
+        if (found != scope.symbols.end()) {
             return found->second;
         }
+        scopeIndex = scope.parent;
     }
     return std::nullopt;
 }
@@ -305,7 +451,8 @@ bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
 }
 
 bool SemanticAnalyzer::declare(Symbol symbol) {
-    auto &symbols = mScopes.back().symbols;
+    auto &scope = mScopes[static_cast<std::size_t>(mCurrentScope)];
+    auto &symbols = scope.symbols;
     if (auto existing = symbols.find(symbol.name); existing != symbols.end()) {
         mDiagnostics.emplace_back(
             std::format("'{}' is already declared in this scope", symbol.name),

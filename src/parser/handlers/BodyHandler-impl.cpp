@@ -137,6 +137,9 @@ std::optional<Body> Parser::parseBody(TokenList &tokens) {
     }
 
     // The loop only exits on the closing brace or EOF.
+    if (!mTokens->empty()) {
+        body.endLoc = locationOf(mTokens->current());
+    }
     mTokens->advance();
     return body;
 }

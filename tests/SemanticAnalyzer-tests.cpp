@@ -165,6 +165,65 @@ TEST_CASE("Semantic - diagnostics carry file id from source locations") {
     CHECK(diagnostics[0].loc.line == 0);
 }
 
+TEST_CASE("Semantic - collected scope tree") {
+    std::string source = R"(
+program test;
+var global = 1;
+instr foo(arg) {
+    var local = arg;
+}
+on start() {
+    while (true) {
+        var inside = 1;
+        break;
+    }
+}
+)";
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 5);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 5);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    REQUIRE(analyzer.analyze(*parseOutput.root).empty());
+
+    const auto &scopes = analyzer.scopes();
+    REQUIRE(scopes.size() >= 6);
+    CHECK(scopes[0].parent == -1);
+    CHECK(scopes[0].range.fileId == 5);
+    CHECK(scopes[0].symbols.contains("global"));
+    CHECK(scopes[0].symbols.contains("foo"));
+
+    bool foundForLoop = false;
+    bool foundFunctionBody = false;
+    for (const auto &scope : scopes) {
+        if (scope.parent >= 0) {
+            CHECK(scope.parent < static_cast<int>(scopes.size()));
+        }
+        if (scope.symbols.contains("inside")) {
+            foundForLoop = true;
+            CHECK(scope.range.fileId == 5);
+            CHECK(scope.range.start.isValid());
+            CHECK(scope.range.end.isValid());
+            CHECK(scope.parent >= 0);
+            const auto &parent = scopes[static_cast<std::size_t>(scope.parent)];
+            CHECK(parent.symbols.contains("start") == false);
+        }
+        if (scope.symbols.contains("local")) {
+            foundFunctionBody = true;
+            CHECK(scope.parent >= 0);
+            const auto &parent = scopes[static_cast<std::size_t>(scope.parent)];
+            CHECK(parent.symbols.contains("arg"));
+        }
+    }
+    CHECK(foundForLoop);
+    CHECK(foundFunctionBody);
+}
+
 TEST_CASE("Semantic - orbit script parse") {
     std::string fileHandler;
     fileHandler = (R"(

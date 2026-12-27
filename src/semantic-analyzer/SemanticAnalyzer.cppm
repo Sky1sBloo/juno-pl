@@ -21,14 +21,17 @@ declare() and lookup() are only valid while at least that scope exists.
      */
     std::vector<Diagnostic> analyze(const RootNode &root);
 
+    /** The flattened scope tree collected by the last analyze() call. */
+    const std::vector<Scope> &scopes() const { return mScopes; }
+
   private:
     // Recursive walk
     void visitBody(const Body &body);
     void visitStatement(const Statements &stmt);
     void visitExpression(const Expression &expr);
 
-    // Scope stack
-    void pushScope();
+    // Scope tree
+    void pushScope(const SourceRange &range);
     void popScope();
 
     // For handling diagnostics for callers
@@ -43,6 +46,7 @@ declare() and lookup() are only valid while at least that scope exists.
     bool declare(Symbol symbol);
 
     std::vector<Scope> mScopes;
+    int mCurrentScope{-1};
     std::vector<Diagnostic> mDiagnostics;
     int mLoopDepth{0};
 };
