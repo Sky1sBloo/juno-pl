@@ -3,6 +3,7 @@ module;
 #include <format>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -387,6 +388,87 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                      popScope();
                  }},
         statement.statement);
+}
+
+// Returns whether `position` lies within `range` (inclusive of its endpoints).
+bool rangeContains(const SourceRange &range, int file, int line, int col) {
+    if (range.fileId != file || !range.start.isValid()) {
+        return false;
+    }
+    const auto &start = range.start;
+    if (line < start.line || (line == start.line && col < start.colStart)) {
+        return false;
+    }
+    if (!range.end.isValid()) {
+        return true;
+    }
+    const auto &end = range.end;
+    if (line > end.line || (line == end.line && col > end.colEnd)) {
+        return false;
+    }
+    return true;
+}
+
+// Returns true when `loc` is declared after the cursor position in `file`.
+bool declaredAfterCursor(const SourceLocation &loc, int line, int col) {
+    return loc.line > line || (loc.line == line && loc.colStart > col);
+}
+
+int scopeDepth(const std::vector<Scope> &scopes, int index) {
+    int depth = 0;
+    while (index >= 0 &&
+           scopes[static_cast<std::size_t>(index)].parent >= 0) {
+        index = scopes[static_cast<std::size_t>(index)].parent;
+        ++depth;
+    }
+    return depth;
+}
+
+std::unordered_map<std::string, Symbol>
+SemanticAnalyzer::symbolsAtPosition(int file, int line, int col) const {
+    std::unordered_map<std::string, Symbol> result;
+    if (mScopes.empty()) {
+        return result;
+    }
+
+    // Find the innermost (deepest) scope containing the position.
+    int innermost = -1;
+    int innermostDepth = -1;
+    for (std::size_t i = 0; i < mScopes.size(); ++i) {
+        if (!rangeContains(mScopes[i].range, file, line, col)) {
+            continue;
+        }
+        const int index = static_cast<int>(i);
+        const int depth = scopeDepth(mScopes, index);
+        if (depth > innermostDepth ||
+            (depth == innermostDepth && index > innermost)) {
+            innermost = index;
+            innermostDepth = depth;
+        }
+    }
+
+    // Walk outward through enclosing scopes. Local declarations only become
+    // visible once the cursor reaches them; the global scope is hoisted.
+    for (int scopeIndex = innermost; scopeIndex >= 0;) {
+        const auto &scope = mScopes[static_cast<std::size_t>(scopeIndex)];
+        const bool hoisted = scopeIndex == 0;
+        for (const auto &[name, symbol] : scope.symbols) {
+            if (result.contains(name)) {
+                continue; // shadowed by a nearer scope
+            }
+            if (!hoisted) {
+                if (symbol.declaredAt.fileId != file) {
+                    continue;
+                }
+                if (declaredAfterCursor(symbol.declaredAt, line, col)) {
+                    continue;
+                }
+            }
+            result.emplace(name, symbol);
+        }
+        scopeIndex = scope.parent;
+    }
+    return result;
 }
 
 void SemanticAnalyzer::pushScope(const SourceRange &range) {

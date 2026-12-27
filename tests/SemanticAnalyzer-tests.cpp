@@ -224,6 +224,53 @@ on start() {
     CHECK(foundFunctionBody);
 }
 
+TEST_CASE("Semantic - symbols at position") {
+    std::string source = "program test;\n"
+                         "var global = 1;\n"
+                         "instr foo(param) {\n"
+                         "    var before = 1;\n"
+                         "    var after = 2;\n"
+                         "    var use = before;\n"
+                         "}\n"
+                         "var hoisted = global;\n";
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 7);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 7);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    REQUIRE(analyzer.analyze(*parseOutput.root).empty());
+
+    // Inside foo's body, before "var after" is declared.
+    auto beforeAfter = analyzer.symbolsAtPosition(7, 4, 0);
+    CHECK(beforeAfter.contains("param"));
+    CHECK(beforeAfter.contains("before"));
+    CHECK_FALSE(beforeAfter.contains("after"));
+    CHECK_FALSE(beforeAfter.contains("use"));
+    // Top-level symbols are hoisted and visible regardless of source order.
+    CHECK(beforeAfter.contains("global"));
+    CHECK(beforeAfter.contains("foo"));
+    CHECK(beforeAfter.contains("hoisted"));
+
+    // After "var after = 2;" has been declared.
+    auto afterAfter = analyzer.symbolsAtPosition(7, 4, 20);
+    CHECK(afterAfter.contains("after"));
+    CHECK_FALSE(afterAfter.contains("use"));
+
+    // After "var use = before;".
+    auto afterUse = analyzer.symbolsAtPosition(7, 5, 20);
+    CHECK(afterUse.contains("after"));
+    CHECK(afterUse.contains("use"));
+
+    // A position in another file has no matching scope.
+    CHECK(analyzer.symbolsAtPosition(99, 4, 20).empty());
+}
+
 TEST_CASE("Semantic - orbit script parse") {
     std::string fileHandler;
     fileHandler = (R"(

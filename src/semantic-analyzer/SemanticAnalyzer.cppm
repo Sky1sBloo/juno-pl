@@ -1,6 +1,7 @@
 module;
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 export module junopl.semantic;
 
@@ -23,6 +24,16 @@ declare() and lookup() are only valid while at least that scope exists.
 
     /** The flattened scope tree collected by the last analyze() call. */
     const std::vector<Scope> &scopes() const { return mScopes; }
+
+    /**
+    Returns the symbols visible at a source position for completion:
+    finds the innermost scope containing (file, line, col), walks its parent
+    chain, and collects symbols. Hoisted top-level symbols are always visible;
+    local declarations declared after the cursor in the same file are hidden.
+    Inner declarations shadow outer ones.
+     */
+    std::unordered_map<std::string, Symbol>
+    symbolsAtPosition(int file, int line, int col) const;
 
   private:
     // Recursive walk
