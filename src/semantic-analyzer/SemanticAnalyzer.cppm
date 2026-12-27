@@ -56,6 +56,21 @@ declare() and lookup() are only valid while at least that scope exists.
                          JunoSTL::Operations op, const SourceLocation &source);
     bool declare(Symbol symbol);
 
+    // Scope range helpers
+    static SourceRange makeRange(const SourceLocation &start,
+                                 const SourceLocation &end = {});
+    static void includeLocation(SourceLocation &latest,
+                                const SourceLocation &candidate);
+    static SourceLocation expressionEnd(const Expression &expr);
+    static SourceLocation rootEnd(const RootNode &root);
+
+    // Position query helpers
+    static bool rangeContains(const SourceRange &range, int file, int line,
+                              int col);
+    static bool declaredAfterCursor(const SourceLocation &loc, int line,
+                                    int col);
+    int scopeDepth(int index) const;
+
     std::vector<Scope> mScopes;
     int mCurrentScope{-1};
     std::vector<Diagnostic> mDiagnostics;

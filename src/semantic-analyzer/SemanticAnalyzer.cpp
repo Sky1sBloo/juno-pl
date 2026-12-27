@@ -17,9 +17,10 @@ template <class... Ts> struct Overload : Ts... {
 };
 
 namespace JunoPL {
-namespace {
-SourceRange makeRange(const SourceLocation &start,
-                      const SourceLocation &end = {}) {
+// Builds a source range in the file of `start`, falling back to `end`'s file
+// when `start` has no file id.
+SourceRange SemanticAnalyzer::makeRange(const SourceLocation &start,
+                                        const SourceLocation &end) {
     SourceRange range;
     range.fileId = start.fileId >= 0 ? start.fileId : end.fileId;
     range.start = start;
@@ -32,7 +33,8 @@ SourceRange makeRange(const SourceLocation &start,
 
 // Advance `latest` to `candidate` if `candidate` appears later in source order
 // (larger line, then larger ending column).
-void includeLocation(SourceLocation &latest, const SourceLocation &candidate) {
+void SemanticAnalyzer::includeLocation(SourceLocation &latest,
+                                       const SourceLocation &candidate) {
     if (!candidate.isValid()) {
         return;
     }
@@ -45,7 +47,7 @@ void includeLocation(SourceLocation &latest, const SourceLocation &candidate) {
 
 // Returns the farthest source location covered by `expr`, combining the
 // expression's own location with the locations of all nested subexpressions.
-SourceLocation expressionEnd(const Expression &expr) {
+SourceLocation SemanticAnalyzer::expressionEnd(const Expression &expr) {
     SourceLocation end = expr.loc();
     std::visit(
         Overload{
@@ -93,7 +95,7 @@ SourceLocation expressionEnd(const Expression &expr) {
 
 // Returns the farthest source location covered by the root program, used as
 // the end of the global scope's range.
-SourceLocation rootEnd(const RootNode &root) {
+SourceLocation SemanticAnalyzer::rootEnd(const RootNode &root) {
     SourceLocation end = root.loc;
     for (const auto &node : root.body) {
         std::visit(
@@ -141,7 +143,6 @@ SourceLocation rootEnd(const RootNode &root) {
     }
     return end;
 }
-} // namespace
 
 std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
     mScopes.clear();
@@ -391,7 +392,8 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
 }
 
 // Returns whether `position` lies within `range` (inclusive of its endpoints).
-bool rangeContains(const SourceRange &range, int file, int line, int col) {
+bool SemanticAnalyzer::rangeContains(const SourceRange &range, int file,
+                                     int line, int col) {
     if (range.fileId != file || !range.start.isValid()) {
         return false;
     }
@@ -410,15 +412,16 @@ bool rangeContains(const SourceRange &range, int file, int line, int col) {
 }
 
 // Returns true when `loc` is declared after the cursor position in `file`.
-bool declaredAfterCursor(const SourceLocation &loc, int line, int col) {
+bool SemanticAnalyzer::declaredAfterCursor(const SourceLocation &loc, int line,
+                                           int col) {
     return loc.line > line || (loc.line == line && loc.colStart > col);
 }
 
-int scopeDepth(const std::vector<Scope> &scopes, int index) {
+int SemanticAnalyzer::scopeDepth(int index) const {
     int depth = 0;
     while (index >= 0 &&
-           scopes[static_cast<std::size_t>(index)].parent >= 0) {
-        index = scopes[static_cast<std::size_t>(index)].parent;
+           mScopes[static_cast<std::size_t>(index)].parent >= 0) {
+        index = mScopes[static_cast<std::size_t>(index)].parent;
         ++depth;
     }
     return depth;
@@ -439,7 +442,7 @@ SemanticAnalyzer::symbolsAtPosition(int file, int line, int col) const {
             continue;
         }
         const int index = static_cast<int>(i);
-        const int depth = scopeDepth(mScopes, index);
+        const int depth = scopeDepth(index);
         if (depth > innermostDepth ||
             (depth == innermostDepth && index > innermost)) {
             innermost = index;
