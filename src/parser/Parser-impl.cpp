@@ -115,10 +115,7 @@ bool Parser::isStatementSyncKeyword(TokenType tokenType) {
     }
 }
 
-SourceLocation Parser::locationOf(const Token &token) {
-    return SourceLocation{token.line, token.colStart, token.colEnd,
-                          token.fileId};
-}
+SourceLocation Parser::locationOf(const Token &token) { return token.loc; }
 
 void Parser::pushError(ParserError error) {
     if (mStatementHasError)
@@ -317,9 +314,10 @@ std::optional<VarAssignment> Parser::parseVarAssignment(TokenList &tokens) {
         std::string call = ident->value;
         // Echo the statement back, stopping at its end. The lexer drops
         // the quotes around strings, so they are put back here.
-        const int line = mTokens->current().line;
+        const int line = mTokens->current().loc.line;
         for (const Token &token : mTokens->remaining()) {
-            if (token.line != line || token.type == TokenType::OP_SEMICOLON ||
+            if (token.loc.line != line ||
+                token.type == TokenType::OP_SEMICOLON ||
                 token.type == TokenType::OP_CBRAC_CLO) {
                 break;
             }

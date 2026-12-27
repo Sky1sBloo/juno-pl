@@ -7,6 +7,7 @@ import junopl.lexer.tokens;
 import junopl.parser;
 import junopl.parser.error;
 import junopl.diagnostics.diagnostic;
+import junopl.common.location;
 
 TEST_CASE("LexerError converts to Diagnostic") {
     JunoPL::LexerError error{7, JunoPL::LexerError::Type::InvalidCharacter, 2,
@@ -43,7 +44,8 @@ TEST_CASE("Lexer stamps its file id onto error diagnostics") {
 }
 
 TEST_CASE("ParserError converts to Diagnostic") {
-    const JunoPL::Token token{JunoPL::TokenType::NUM, "123", 3, 5, 8};
+    const JunoPL::Token token{JunoPL::TokenType::NUM, "123",
+                              JunoPL::SourceLocation{3, 5, 8, -1}};
     JunoPL::ParserError error =
         JunoPL::ParserError::UnexpectedToken(token, JunoPL::TokenType::IDENT);
     error.setFileId(9);

@@ -4,6 +4,7 @@ module;
 #include <utility>
 #include <vector>
 export module junopl.lexer.tokens;
+import junopl.common.location;
 
 namespace JunoPL {
 export enum class TokenType {
@@ -72,15 +73,11 @@ export enum class TokenType {
 export struct Token {
     TokenType type;
     std::string value;
-    int line;
-    int colStart;
-    int colEnd;
-    int fileId;
+    SourceLocation loc;
 
-    Token(TokenType type, const std::string &value = "", int line = -1,
-          int colStart = -1, int colEnd = -1, int fileId = -1)
-        : type(type), value(value), line(line), colStart(colStart),
-          colEnd(colEnd), fileId(fileId) {}
+    Token(TokenType type, const std::string &value = "",
+          const SourceLocation &loc = {})
+        : type(type), value(value), loc(loc) {}
 
     static const Token &eof() {
         static const Token eofToken{TokenType::END_OF_FILE, ""};

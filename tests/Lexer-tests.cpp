@@ -183,14 +183,14 @@ TEST_CASE("Lexer stamps file id onto tokens") {
     REQUIRE(output.errors.empty());
     REQUIRE(output.tokens.size() == 5);
     for (std::size_t i = 0; i < output.tokens.size(); ++i) {
-        CHECK(output.tokens.at(i).fileId == 17);
+        CHECK(output.tokens.at(i).loc.fileId == 17);
     }
 
     std::string defaultSource;
     defaultSource = ("var x = 1;");
     auto defaultOutput = lexer.tokenize(defaultSource);
     REQUIRE(defaultOutput.tokens.size() == 5);
-    CHECK(defaultOutput.tokens.at(0).fileId == -1);
+    CHECK(defaultOutput.tokens.at(0).loc.fileId == -1);
 }
 
 TEST_CASE("Lexer EOF Test") {

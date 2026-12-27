@@ -6,6 +6,7 @@ module;
 module junopl.lexer;
 import junopl.lexer.tokens;
 import junopl.lexer.tokens.identifier;
+import junopl.common.location;
 
 namespace JunoPL {
 Lexer::Lexer() : mStateHandler(), mLine(0), mCol(0), mColStart(0), mLexeme() {}
@@ -117,8 +118,8 @@ void Lexer::reset() {
 void Lexer::saveToken(TokenType type, Output &output) {
     auto keywordToken = getKeyword(mLexeme);
     TokenType tokenType = keywordToken.value_or(type);
-    output.tokens.emplace_back(
-        Token{tokenType, mLexeme, mLine, mColStart, mCol, mFileId});
+    output.tokens.emplace_back(Token{
+        tokenType, mLexeme, SourceLocation{mLine, mColStart, mCol, mFileId}});
     mColStart = mCol;
     mStateHandler.reset();
     mLexeme.clear();
