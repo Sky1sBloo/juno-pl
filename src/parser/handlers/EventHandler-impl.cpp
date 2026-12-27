@@ -38,6 +38,7 @@ std::optional<EventNode> Parser::parseEvent(TokenList &tokens) {
     node.params = std::move(params.value());
     node.body = std::move(body.value());
     node.loc = locationOf(*onToken);
+    node.docs = linkCommentForNode(node.loc);
     return node;
 }
 }

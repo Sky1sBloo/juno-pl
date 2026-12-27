@@ -20,6 +20,7 @@ export struct VarDeclaration {
     std::string identifier;
     ExpressionHandle value;
     SourceLocation loc;
+    std::string docs;
 };
 
 export struct VarAssignment {
@@ -34,6 +35,7 @@ export struct ListDeclaration {
     std::string identifier;
     std::vector<ExpressionHandle> values;
     SourceLocation loc;
+    std::string docs;
 };
 
 export struct DoInstruction {

@@ -17,6 +17,15 @@ template <class... Ts> struct Overload : Ts... {
 };
 
 namespace JunoPL {
+namespace {
+std::optional<std::string> docsFromNode(const std::string &docs) {
+    if (docs.empty()) {
+        return std::nullopt;
+    }
+    return docs;
+}
+} // namespace
+
 SourceRange SemanticAnalyzer::makeRange(const SourceLocation &start,
                                         const SourceLocation &end) {
     SourceRange range;
@@ -194,7 +203,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                 [this](const EventNode &event) {
                     declare(Symbol{event.identifier, Symbol::Kind::Event,
                                    event.params.size(), event.loc, {},
-                                   event.params, std::nullopt});
+                                   event.params, docsFromNode(event.docs)});
                 },
                 [](const ReceiveSocketNode &) {
                     // receive socket handler names are not referenced by
@@ -204,21 +213,22 @@ void SemanticAnalyzer::run(const RootNode &root,
                     declare(Symbol{func.identifier,
                                    Symbol::Kind::Instruction,
                                    func.params.size(), func.loc, {},
-                                   func.params, std::nullopt});
+                                   func.params, docsFromNode(func.docs)});
                 },
                 [this](const VarDeclaration &varDecl) {
                     declare(Symbol{varDecl.identifier,
                                    Symbol::Kind::Variable, 0, varDecl.loc, {},
-                                   {}, std::nullopt});
+                                   {}, docsFromNode(varDecl.docs)});
                 },
                 [this](const CustomExpression &expr) {
                     declare(Symbol{expr.identifier, Symbol::Kind::Expression,
                                    expr.params.size(), expr.loc, {},
-                                   expr.params, std::nullopt});
+                                   expr.params, docsFromNode(expr.docs)});
                 },
                 [this](const ListDeclaration &listDecl) {
                     declare(Symbol{listDecl.identifier, Symbol::Kind::List, 0,
-                                   listDecl.loc, {}, {}, std::nullopt});
+                                   listDecl.loc, {}, {},
+                                   docsFromNode(listDecl.docs)});
                 },
             },
             node);
@@ -353,7 +363,7 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                      }
                      declare(Symbol{varDecl.identifier,
                                     Symbol::Kind::Variable, 0, varDecl.loc, {},
-                                    {}, std::nullopt});
+                                    {}, docsFromNode(varDecl.docs)});
                  },
                  [this](const VarAssignment &varAssign) {
                      expect(varAssign.identifier, varAssign.loc);
@@ -371,7 +381,8 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                          }
                      }
                      declare(Symbol{listDecl.identifier, Symbol::Kind::List, 0,
-                                    listDecl.loc, {}, {}, std::nullopt});
+                                    listDecl.loc, {}, {},
+                                    docsFromNode(listDecl.docs)});
                  },
                  [this](const DoInstruction &doInstr) {
                       if (!doInstr.qualifier.empty()) {

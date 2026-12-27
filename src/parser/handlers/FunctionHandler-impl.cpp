@@ -38,6 +38,7 @@ std::optional<FunctionNode> Parser::parseFunction(TokenList &tokens) {
     node.params = std::move(params.value());
     node.body = std::move(body.value());
     node.loc = locationOf(*instrToken);
+    node.docs = linkCommentForNode(node.loc);
     return node;
 }
 }

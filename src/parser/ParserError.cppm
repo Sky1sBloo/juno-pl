@@ -90,8 +90,9 @@ export class ParserError {
     void setFileId(int fileId) { mFileId = fileId; }
 
     SourceLocation location() const {
-        return SourceLocation{mToken.line, mToken.colStart, mToken.colEnd,
-                              mFileId};
+        SourceLocation loc = mToken.loc;
+        loc.fileId = mFileId;
+        return loc;
     }
 
     Diagnostic toDiagnostic() const {
@@ -132,7 +133,8 @@ export class ParserError {
             Type::UNEXPECTED_TOKEN, token,
             std::format(
                 "Unexpected token: {0}, at {1}:{2}. Expected: {3}", token.value,
-                token.line, token.colStart, tokenTypeName(expectedToken))};
+                token.loc.line, token.loc.colStart,
+                tokenTypeName(expectedToken))};
     }
 
     static ParserError
@@ -153,7 +155,7 @@ export class ParserError {
             Type::UNEXPECTED_TOKEN, token,
             std::format(
                 "Unexpected token: {0}, at {1}:{2}. Expected one of: {3}",
-                token.value, token.line, token.colStart, expected)};
+                token.value, token.loc.line, token.loc.colStart, expected)};
     }
 
     /**

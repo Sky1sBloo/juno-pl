@@ -4,6 +4,7 @@ module;
 #include <utility>
 #include <vector>
 export module junopl.lexer.tokens;
+import junopl.common.location;
 
 namespace JunoPL {
 export enum class TokenType {
@@ -72,15 +73,11 @@ export enum class TokenType {
 export struct Token {
     TokenType type;
     std::string value;
-    int line;
-    int colStart;
-    int colEnd;
-    int fileId;
+    SourceLocation loc;
 
-    Token(TokenType type, const std::string &value = "", int line = -1,
-          int colStart = -1, int colEnd = -1, int fileId = -1)
-        : type(type), value(value), line(line), colStart(colStart),
-          colEnd(colEnd), fileId(fileId) {}
+    Token(TokenType type, const std::string &value = "",
+          const SourceLocation &loc = {})
+        : type(type), value(value), loc(loc) {}
 
     static const Token &eof() {
         static const Token eofToken{TokenType::END_OF_FILE, ""};
@@ -88,21 +85,39 @@ export struct Token {
     }
 };
 
+export struct Comment {
+    enum class Kind { LINE, BLOCK };
+
+    Kind kind;
+    bool isDoc;
+    std::string text;
+    SourceRange locRange;
+};
+
 /**
 Class for handling multiple tokens for the parser
+Additionally contains comments for docs attachment to functions
  */
 export class TokenList {
   private:
     std::vector<Token> mTokens;
+    std::vector<Comment> mComments;
+    std::vector<bool> mClaimedComments;
     std::size_t idx{0};
 
   public:
+    // Tokens
     void push_back(const Token &token) { mTokens.push_back(token); }
     template <typename... Args> Token &emplace_back(Args &&...args) {
         return mTokens.emplace_back(std::forward<Args>(args)...);
     }
-    const Token &at(std::size_t pos) const { return mTokens.at(pos); }
 
+    [[nodiscard]]
+    const Token &at(std::size_t pos) const {
+        return mTokens.at(pos);
+    }
+
+    [[nodiscard]]
     const Token &current() const {
         return empty() ? Token::eof() : mTokens[idx];
     }
@@ -111,8 +126,43 @@ export class TokenList {
     }
     void advance() { idx += idx < mTokens.size(); }
 
-    bool empty() const { return idx >= mTokens.size(); }
-    std::size_t size() const { return mTokens.size(); }
+    [[nodiscard]]
+    bool empty() const {
+        return idx >= mTokens.size();
+    }
+    [[nodiscard]]
+    std::size_t size() const {
+        return mTokens.size();
+    }
+
+    // Comments
+    void pushComment(Comment comment) {
+        mComments.push_back(std::move(comment));
+        mClaimedComments.push_back(false);
+    }
+
+    [[nodiscard]]
+    std::span<const Comment> comments() const {
+        return {mComments.data(), mComments.size()};
+    }
+
+    [[nodiscard]]
+    const Comment &commentsAt(std::size_t pos) const {
+        return mComments.at(pos);
+    }
+
+    bool claimComment(std::size_t pos) {
+        if (pos >= mComments.size() || mClaimedComments[pos]) {
+            return false;
+        }
+        mClaimedComments[pos] = true;
+        return true;
+    }
+
+    [[nodiscard]]
+    bool isCommentClaimed(std::size_t pos) const {
+        return pos < mClaimedComments.size() && mClaimedComments[pos];
+    }
 };
 
 }

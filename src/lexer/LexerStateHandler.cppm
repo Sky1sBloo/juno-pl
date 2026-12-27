@@ -19,10 +19,14 @@ export class LexerStateHandler {
             SAVE_IGNORE, // Save token then ignore this character
             INFER_TOKEN, // Similar to SAVE_TOKEN but infers token type
             INFER_TOKEN_REPLAY, // Similar to SAVE_REPLAY but infers token type
+            BEGIN_COMMENT, // A comment has started
+            END_COMMENT,   // A comment has ended
             ERROR
         };
         Action action;
         TokenType type = TokenType::UNKNOWN;
+        Comment::Kind commentKind = Comment::Kind::LINE;
+        bool isDoc = false;
         std::optional<LexerError> error;
 
         static Result Continue();
@@ -33,6 +37,8 @@ export class LexerStateHandler {
         static Result SaveIgnore(TokenType type);
         static Result InferToken();
         static Result InferTokenReplay();
+        static Result BeginComment();
+        static Result EndComment(Comment::Kind kind, bool isDoc);
         static Result Error(const LexerError &error);
 
       private:
@@ -71,9 +77,15 @@ export class LexerStateHandler {
         STRING_ESCAPE,
         OPERATION,
         EXPECT_EQ,
+        LINE_COMMENT_START,
         LINE_COMMENT,
+        LINE_DOC_COMMENT,  // each line of doc comment is its own comment
+        BLOCK_COMMENT_OPEN,
+        BLOCK_COMMENT_DOC_CHECK,
         BLOCK_COMMENT,
         BLOCK_COMMENT_STAR,
+        BLOCK_COMMENT_DOC,
+        BLOCK_COMMENT_DOC_STAR,
         UNKNOWN
     };
     States mState;
@@ -91,9 +103,15 @@ export class LexerStateHandler {
     Result handleOperationState(char c);
     Result handleExpectEqState(char c);
     Result handleNumberState(char c);
+    Result handleLineCommentStartState(char c);
     Result handleLineCommentState(char c);
+    Result handleLineDocCommentState(char c);
+    Result handleBlockCommentOpenState(char c);
+    Result handleBlockCommentDocCheckState(char c);
     Result handleBlockCommentState(char c);
     Result handleBlockCommentStarState(char c);
+    Result handleBlockCommentDocState(char c);
+    Result handleBlockCommentDocStarState(char c);
     Result handleUnknownState(char c);
 
     bool isOpSymbol(char c);

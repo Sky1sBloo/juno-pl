@@ -55,10 +55,10 @@ JunoPL::Token findIdent(const JunoPL::TokenList &tokens,
 
 void checkLocation(const JunoPL::SourceLocation &loc,
                    const JunoPL::Token &token) {
-    CHECK(loc.line == token.line);
-    CHECK(loc.colStart == token.colStart);
-    CHECK(loc.colEnd == token.colEnd);
-    CHECK(loc.fileId == token.fileId);
+    CHECK(loc.line == token.loc.line);
+    CHECK(loc.colStart == token.loc.colStart);
+    CHECK(loc.colEnd == token.loc.colEnd);
+    CHECK(loc.fileId == token.loc.fileId);
 }
 } // namespace
 

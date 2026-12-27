@@ -45,6 +45,18 @@ LexerStateHandler::Result LexerStateHandler::Result::InferTokenReplay() {
     return Result{Action::INFER_TOKEN_REPLAY, TokenType::UNKNOWN};
 }
 
+LexerStateHandler::Result LexerStateHandler::Result::BeginComment() {
+    return Result{Action::BEGIN_COMMENT, TokenType::UNKNOWN};
+}
+
+LexerStateHandler::Result
+LexerStateHandler::Result::EndComment(Comment::Kind kind, bool isDoc) {
+    Result result{Action::END_COMMENT, TokenType::UNKNOWN};
+    result.commentKind = kind;
+    result.isDoc = isDoc;
+    return result;
+}
+
 LexerStateHandler::Result
 LexerStateHandler::Result::Error(const LexerError &error) {
     return Result{error};

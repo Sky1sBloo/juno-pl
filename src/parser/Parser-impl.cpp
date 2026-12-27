@@ -1,13 +1,16 @@
 module;
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 module junopl.parser;
 import junopl.lexer.tokens;
 import junopl.parser.nodes;
 import junopl.parser.error;
+import junopl.parser.docs;
 
 namespace JunoPL {
 
@@ -115,16 +118,100 @@ bool Parser::isStatementSyncKeyword(TokenType tokenType) {
     }
 }
 
-SourceLocation Parser::locationOf(const Token &token) {
-    return SourceLocation{token.line, token.colStart, token.colEnd,
-                          token.fileId};
-}
+SourceLocation Parser::locationOf(const Token &token) { return token.loc; }
 
 void Parser::pushError(ParserError error) {
     if (mStatementHasError)
         return;
     mStatementHasError = true;
     mErrors.emplace_back(std::move(error));
+}
+
+std::string Parser::linkCommentForNode(SourceLocation location) {
+    if (!mTokens || location.line <= 0) {
+        return {};
+    }
+
+    const std::span<const Comment> comments = mTokens->comments();
+
+    // Find the nearest documentation comment before the declaration.
+    std::optional<std::size_t> candidateIndex;
+    for (std::size_t i = comments.size(); i-- > 0;) {
+        const Comment &comment = comments[i];
+        if (comment.locRange.fileId != location.fileId ||
+            comment.locRange.end.line >= location.line ||
+            !comment.isDoc) {
+            continue;
+        }
+        candidateIndex = i;
+        break;
+    }
+    if (!candidateIndex.has_value()) {
+        return {};
+    }
+
+    const std::size_t firstIndex = *candidateIndex;
+    const Comment &nearest = comments[firstIndex];
+    if (mTokens->isCommentClaimed(firstIndex) ||
+        nearest.locRange.end.line != location.line - 1) {
+        return {};
+    }
+
+    // A block comment can be followed by code on its closing line. In that
+    // case it belongs to that line, not to the declaration below it.
+    for (std::size_t i = 0; i < mTokens->size(); ++i) {
+        const Token &token = mTokens->at(i);
+        if (token.loc.fileId == location.fileId &&
+            token.loc.line == nearest.locRange.end.line &&
+            token.loc.colStart >= nearest.locRange.end.colEnd) {
+            return {};
+        }
+    }
+
+    // Walk backwards through contiguous documentation comments.
+    std::vector<std::size_t> selected{firstIndex};
+    int expectedPreviousEnd = nearest.locRange.start.line - 1;
+    for (std::size_t i = firstIndex; i-- > 0;) {
+        const Comment &previous = comments[i];
+        if (previous.locRange.fileId != location.fileId) {
+            continue;
+        }
+        if (!previous.isDoc ||
+            previous.locRange.end.line != expectedPreviousEnd ||
+            mTokens->isCommentClaimed(i)) {
+            break;
+        }
+        selected.push_back(i);
+        expectedPreviousEnd = previous.locRange.start.line - 1;
+    }
+
+    std::ranges::reverse(selected);
+    for (std::size_t index : selected) {
+        if (mTokens->claimComment(index)) {
+            continue;
+        }
+        return {};
+    }
+
+    std::string docs;
+    bool first = true;
+    for (std::size_t index : selected) {
+        if (!first) {
+            docs.push_back('\n');
+        }
+        docs += normalizeComment(comments[index]);
+        first = false;
+    }
+
+    while (!docs.empty() && (docs.front() == '\n' || docs.back() == '\n')) {
+        if (docs.front() == '\n') {
+            docs.erase(docs.begin());
+        }
+        if (!docs.empty() && docs.back() == '\n') {
+            docs.pop_back();
+        }
+    }
+    return docs;
 }
 
 void Parser::beginStatement() { mStatementHasError = false; }
@@ -317,9 +404,10 @@ std::optional<VarAssignment> Parser::parseVarAssignment(TokenList &tokens) {
         std::string call = ident->value;
         // Echo the statement back, stopping at its end. The lexer drops
         // the quotes around strings, so they are put back here.
-        const int line = mTokens->current().line;
+        const int line = mTokens->current().loc.line;
         for (const Token &token : mTokens->remaining()) {
-            if (token.line != line || token.type == TokenType::OP_SEMICOLON ||
+            if (token.loc.line != line ||
+                token.type == TokenType::OP_SEMICOLON ||
                 token.type == TokenType::OP_CBRAC_CLO) {
                 break;
             }

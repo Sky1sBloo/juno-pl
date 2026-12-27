@@ -24,12 +24,24 @@ LexerStateHandler::Result LexerStateHandler::handle(char c, int line, int col) {
         return handleIdentState(c);
     case States::NUMBER:
         return handleNumberState(c);
+    case States::LINE_COMMENT_START:
+        return handleLineCommentStartState(c);
     case States::LINE_COMMENT:
         return handleLineCommentState(c);
+    case States::LINE_DOC_COMMENT:
+        return handleLineDocCommentState(c);
+    case States::BLOCK_COMMENT_OPEN:
+        return handleBlockCommentOpenState(c);
+    case States::BLOCK_COMMENT_DOC_CHECK:
+        return handleBlockCommentDocCheckState(c);
     case States::BLOCK_COMMENT:
         return handleBlockCommentState(c);
     case States::BLOCK_COMMENT_STAR:
         return handleBlockCommentStarState(c);
+    case States::BLOCK_COMMENT_DOC:
+        return handleBlockCommentDocState(c);
+    case States::BLOCK_COMMENT_DOC_STAR:
+        return handleBlockCommentDocStarState(c);
     case States::DECIMAL:
         return handleDecimalState(c);
     case States::STRING:
@@ -47,7 +59,25 @@ LexerStateHandler::Result LexerStateHandler::handle(char c, int line, int col) {
 
 LexerStateHandler::Result LexerStateHandler::handleEOF() {
     isCharEOF = true;
-    return handle(' ', -1, -1);
+    switch (mState) {
+    case States::LINE_DOC_COMMENT:
+        reset();
+        return Result::EndComment(Comment::Kind::LINE, true);
+    case States::LINE_COMMENT:
+    case States::LINE_COMMENT_START:
+        reset();
+        return Result::EndComment(Comment::Kind::LINE, false);
+    case States::BLOCK_COMMENT_OPEN:
+    case States::BLOCK_COMMENT_DOC_CHECK:
+    case States::BLOCK_COMMENT:
+    case States::BLOCK_COMMENT_STAR:
+    case States::BLOCK_COMMENT_DOC:
+    case States::BLOCK_COMMENT_DOC_STAR:
+        reset();
+        return Result::EndComment(Comment::Kind::BLOCK, false);
+    default:
+        return handle(' ', -1, -1);
+    }
 }
 
 LexerStateHandler::Result LexerStateHandler::createErrorResult(char c) {
@@ -105,11 +135,58 @@ LexerStateHandler::Result LexerStateHandler::handleNumberState(char c) {
     return createErrorResult(c);
 }
 
+LexerStateHandler::Result
+LexerStateHandler::handleLineCommentStartState(char c) {
+    if (c == '/') {
+        mState = States::LINE_DOC_COMMENT;
+        return Result::Ignore();
+    }
+    if (c == '\n') {
+        reset();
+        return Result::EndComment(Comment::Kind::LINE, false);
+    }
+    mState = States::LINE_COMMENT;
+    return Result::Ignore();
+}
+
 LexerStateHandler::Result LexerStateHandler::handleLineCommentState(char c) {
     if (c == '\n') {
         reset();
+        return Result::EndComment(Comment::Kind::LINE, false);
+    }
+    return Result::Ignore();
+}
+
+LexerStateHandler::Result LexerStateHandler::handleLineDocCommentState(char c) {
+    if (c == '\n') {
+        reset();
+        return Result::EndComment(Comment::Kind::LINE, true);
+    }
+    return Result::Ignore();
+}
+
+LexerStateHandler::Result LexerStateHandler::handleBlockCommentOpenState(
+    char c) {
+    if (c == '*') {
+        mState = States::BLOCK_COMMENT_DOC_CHECK;
         return Result::Ignore();
     }
+    mState = States::BLOCK_COMMENT;
+    return Result::Ignore();
+}
+
+LexerStateHandler::Result
+LexerStateHandler::handleBlockCommentDocCheckState(char c) {
+    if (c == '/') {
+        // "/**/" is an empty normal block comment, not documentation.
+        reset();
+        return Result::EndComment(Comment::Kind::BLOCK, false);
+    }
+    if (c == '*') {
+        mState = States::BLOCK_COMMENT_DOC_STAR;
+        return Result::Ignore();
+    }
+    mState = States::BLOCK_COMMENT_DOC;
     return Result::Ignore();
 }
 
@@ -125,9 +202,34 @@ LexerStateHandler::Result LexerStateHandler::handleBlockCommentStarState(
     char c) {
     if (c == '/') {
         reset();
+        return Result::EndComment(Comment::Kind::BLOCK, false);
+    }
+    if (c == '*') {
         return Result::Ignore();
     }
     mState = States::BLOCK_COMMENT;
+    return Result::Ignore();
+}
+
+LexerStateHandler::Result LexerStateHandler::handleBlockCommentDocState(
+    char c) {
+    if (c == '*') {
+        mState = States::BLOCK_COMMENT_DOC_STAR;
+        return Result::Ignore();
+    }
+    return Result::Ignore();
+}
+
+LexerStateHandler::Result
+LexerStateHandler::handleBlockCommentDocStarState(char c) {
+    if (c == '/') {
+        reset();
+        return Result::EndComment(Comment::Kind::BLOCK, true);
+    }
+    if (c == '*') {
+        return Result::Ignore();
+    }
+    mState = States::BLOCK_COMMENT_DOC;
     return Result::Ignore();
 }
 
@@ -203,12 +305,12 @@ LexerStateHandler::Result LexerStateHandler::handleExpectEqState(char c) {
         return Result::InferToken();
     }
     if (c == '/') {
-        mState = States::LINE_COMMENT;
-        return Result::Ignore();
+        mState = States::LINE_COMMENT_START;
+        return Result::BeginComment();
     }
     if (c == '*') {
-        mState = States::BLOCK_COMMENT;
-        return Result::Ignore();
+        mState = States::BLOCK_COMMENT_OPEN;
+        return Result::BeginComment();
     }
     return Result::InferTokenReplay();
 }
@@ -249,8 +351,20 @@ bool LexerStateHandler::isOpSymbol(char c) {
 }
 
 bool LexerStateHandler::inCommentState() const {
-    return mState == States::LINE_COMMENT || mState == States::BLOCK_COMMENT ||
-           mState == States::BLOCK_COMMENT_STAR;
+    switch (mState) {
+    case States::LINE_COMMENT_START:
+    case States::LINE_COMMENT:
+    case States::LINE_DOC_COMMENT:
+    case States::BLOCK_COMMENT_OPEN:
+    case States::BLOCK_COMMENT_DOC_CHECK:
+    case States::BLOCK_COMMENT:
+    case States::BLOCK_COMMENT_STAR:
+    case States::BLOCK_COMMENT_DOC:
+    case States::BLOCK_COMMENT_DOC_STAR:
+        return true;
+    default:
+        return false;
+    }
 }
 
 }

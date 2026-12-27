@@ -2,9 +2,10 @@ add_library(juno-pl-parser)
 target_sources(
   juno-pl-parser
   PUBLIC
-  FILE_SET CXX_MODULES FILES Parser.cppm ParserError.cppm handlers/Handler.cppm
+  FILE_SET CXX_MODULES FILES Parser.cppm ParserError.cppm handlers/Handler.cppm DocComments.cppm
   PRIVATE
     Parser-impl.cpp
+    DocComments.cpp
     handlers/FunctionHandler-impl.cpp
     handlers/ExpressionHandler-impl.cpp
     handlers/CustomExpressionHandler-impl.cpp
