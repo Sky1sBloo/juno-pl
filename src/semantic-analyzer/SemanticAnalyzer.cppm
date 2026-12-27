@@ -57,18 +57,29 @@ declare() and lookup() are only valid while at least that scope exists.
     bool declare(Symbol symbol);
 
     // Scope range helpers
+    // Builds a source range in the file of `start`, falling back to `end`'s
+    // file when `start` has no file id.
     static SourceRange makeRange(const SourceLocation &start,
                                  const SourceLocation &end = {});
+    // Advances `latest` to `candidate` if `candidate` appears later in source
+    // order (larger line, then larger ending column).
     static void includeLocation(SourceLocation &latest,
                                 const SourceLocation &candidate);
+    // Returns the farthest source location covered by `expr`, combining the
+    // expression's own location with the locations of all nested subexpressions.
     static SourceLocation expressionEnd(const Expression &expr);
+    // Returns the farthest source location covered by the root program, used as
+    // the end of the global scope's range.
     static SourceLocation rootEnd(const RootNode &root);
 
     // Position query helpers
+    // Returns whether `position` lies within `range` (inclusive of endpoints).
     static bool rangeContains(const SourceRange &range, int file, int line,
                               int col);
+    // Returns true when `loc` is declared after the cursor position.
     static bool declaredAfterCursor(const SourceLocation &loc, int line,
                                     int col);
+    // Returns the nesting depth of the scope at `index`.
     int scopeDepth(int index) const;
 
     std::vector<Scope> mScopes;

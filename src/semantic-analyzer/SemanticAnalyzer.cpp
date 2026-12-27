@@ -17,8 +17,6 @@ template <class... Ts> struct Overload : Ts... {
 };
 
 namespace JunoPL {
-// Builds a source range in the file of `start`, falling back to `end`'s file
-// when `start` has no file id.
 SourceRange SemanticAnalyzer::makeRange(const SourceLocation &start,
                                         const SourceLocation &end) {
     SourceRange range;
@@ -31,8 +29,6 @@ SourceRange SemanticAnalyzer::makeRange(const SourceLocation &start,
     return range;
 }
 
-// Advance `latest` to `candidate` if `candidate` appears later in source order
-// (larger line, then larger ending column).
 void SemanticAnalyzer::includeLocation(SourceLocation &latest,
                                        const SourceLocation &candidate) {
     if (!candidate.isValid()) {
@@ -45,8 +41,6 @@ void SemanticAnalyzer::includeLocation(SourceLocation &latest,
     }
 }
 
-// Returns the farthest source location covered by `expr`, combining the
-// expression's own location with the locations of all nested subexpressions.
 SourceLocation SemanticAnalyzer::expressionEnd(const Expression &expr) {
     SourceLocation end = expr.loc();
     std::visit(
@@ -93,8 +87,6 @@ SourceLocation SemanticAnalyzer::expressionEnd(const Expression &expr) {
     return end;
 }
 
-// Returns the farthest source location covered by the root program, used as
-// the end of the global scope's range.
 SourceLocation SemanticAnalyzer::rootEnd(const RootNode &root) {
     SourceLocation end = root.loc;
     for (const auto &node : root.body) {
@@ -391,7 +383,6 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
         statement.statement);
 }
 
-// Returns whether `position` lies within `range` (inclusive of its endpoints).
 bool SemanticAnalyzer::rangeContains(const SourceRange &range, int file,
                                      int line, int col) {
     if (range.fileId != file || !range.start.isValid()) {
@@ -411,7 +402,6 @@ bool SemanticAnalyzer::rangeContains(const SourceRange &range, int file,
     return true;
 }
 
-// Returns true when `loc` is declared after the cursor position in `file`.
 bool SemanticAnalyzer::declaredAfterCursor(const SourceLocation &loc, int line,
                                            int col) {
     return loc.line > line || (loc.line == line && loc.colStart > col);
