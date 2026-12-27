@@ -35,6 +35,7 @@ std::optional<ListDeclaration> Parser::parseListDeclaration(TokenList &tokens) {
     }
 
     if (next->type == TokenType::OP_SEMICOLON) {
+        node.docs = linkCommentForNode(node.loc);
         return node;
     }
 
@@ -80,6 +81,7 @@ std::optional<ListDeclaration> Parser::parseListDeclaration(TokenList &tokens) {
         return std::nullopt;
     }
 
+    node.docs = linkCommentForNode(node.loc);
     return node;
 }
 }

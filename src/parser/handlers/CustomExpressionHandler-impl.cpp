@@ -46,6 +46,7 @@ Parser::parseCustomExpression(TokenList &tokens) {
     exprNode.params = std::move(params.value());
     exprNode.expression = std::move(expression.value());
     exprNode.loc = locationOf(*exprToken);
+    exprNode.docs = linkCommentForNode(exprNode.loc);
     return exprNode;
 }
 }

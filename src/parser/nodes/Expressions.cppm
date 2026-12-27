@@ -22,6 +22,7 @@ export struct CustomExpression {
     std::vector<std::string> params;
     ExpressionHandle expression;
     SourceLocation loc;
+    std::string docs;
 };
 
 /**
