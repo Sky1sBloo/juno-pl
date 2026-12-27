@@ -3,17 +3,31 @@ module;
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 export module junopl.semantic.symbols;
 import junopl.common.location;
 import junopl.stl;
 namespace JunoPL {
 export struct Symbol {
-    enum class Kind { VALUE, LIST };
+    enum class Kind {
+        Variable,
+        List,
+        Parameter,
+        Instruction,
+        Expression,
+        Event
+    };
 
     std::string name;
     Kind kind;
     std::size_t arity; // for callables
     SourceLocation declaredAt;
+    // Path of the file containing the declaration, when known.
+    std::string fileName;
+    // Parameter names for callables, in signature order.
+    std::vector<std::string> parameters;
+    // Optional documentation/hover text.
+    std::optional<std::string> docs;
 };
 
 export struct Scope {

@@ -137,9 +137,20 @@ SourceLocation SemanticAnalyzer::rootEnd(const RootNode &root) {
 }
 
 std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
+    return analyze(root, {});
+}
+
+std::vector<Diagnostic>
+SemanticAnalyzer::analyze(const RootNode &root,
+                          const std::vector<SourceFile> &files) {
     mScopes.clear();
     mCurrentScope = -1;
     mDiagnostics.clear();
+    mFileNames.clear();
+    mFileNames.reserve(files.size());
+    for (const auto &file : files) {
+        mFileNames.push_back(file.path.string());
+    }
     pushScope(makeRange(root.loc, rootEnd(root))); // global scope
 
     // Pass 1: hoist / declare every top-level symbol so definitions can be
@@ -150,28 +161,34 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
                 [](const ImportNode &) {
                     // resolved by the file reader
                 },
-                [](const EventNode &) {
-                    // event names are not referenced by other Juno code
+                [this](const EventNode &event) {
+                    declare(Symbol{event.identifier, Symbol::Kind::Event,
+                                   event.params.size(), event.loc, {},
+                                   event.params, std::nullopt});
                 },
                 [](const ReceiveSocketNode &) {
                     // receive socket handler names are not referenced by
                     // other Juno code
                 },
                 [this](const FunctionNode &func) {
-                    declare(Symbol{func.identifier, Symbol::Kind::VALUE,
-                                   func.params.size(), func.loc});
+                    declare(Symbol{func.identifier,
+                                   Symbol::Kind::Instruction,
+                                   func.params.size(), func.loc, {},
+                                   func.params, std::nullopt});
                 },
                 [this](const VarDeclaration &varDecl) {
-                    declare(Symbol{varDecl.identifier, Symbol::Kind::VALUE, 0,
-                                   varDecl.loc});
+                    declare(Symbol{varDecl.identifier,
+                                   Symbol::Kind::Variable, 0, varDecl.loc, {},
+                                   {}, std::nullopt});
                 },
                 [this](const CustomExpression &expr) {
-                    declare(Symbol{expr.identifier, Symbol::Kind::VALUE,
-                                   expr.params.size(), expr.loc});
+                    declare(Symbol{expr.identifier, Symbol::Kind::Expression,
+                                   expr.params.size(), expr.loc, {},
+                                   expr.params, std::nullopt});
                 },
                 [this](const ListDeclaration &listDecl) {
-                    declare(Symbol{listDecl.identifier, Symbol::Kind::LIST, 0,
-                                   listDecl.loc});
+                    declare(Symbol{listDecl.identifier, Symbol::Kind::List, 0,
+                                   listDecl.loc, {}, {}, std::nullopt});
                 },
             },
             node);
@@ -188,8 +205,8 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
                 [this](const EventNode &event) {
                     pushScope(makeRange(event.loc, event.body.endLoc));
                     for (const auto &param : event.params) {
-                        declare(Symbol{param, Symbol::Kind::VALUE, 0,
-                                       event.loc});
+                        declare(Symbol{param, Symbol::Kind::Parameter, 0,
+                                       event.loc, {}, {}, std::nullopt});
                     }
                     visitBody(event.body);
                     popScope();
@@ -197,8 +214,8 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
                 [this](const ReceiveSocketNode &recv) {
                     pushScope(makeRange(recv.loc, recv.body.endLoc));
                     for (const auto &param : recv.params) {
-                        declare(Symbol{param, Symbol::Kind::VALUE, 0,
-                                       recv.loc});
+                        declare(Symbol{param, Symbol::Kind::Parameter, 0,
+                                       recv.loc, {}, {}, std::nullopt});
                     }
                     visitBody(recv.body);
                     popScope();
@@ -206,8 +223,8 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
                 [this](const FunctionNode &func) {
                     pushScope(makeRange(func.loc, func.body.endLoc));
                     for (const auto &param : func.params) {
-                        declare(Symbol{param, Symbol::Kind::VALUE, 0,
-                                       func.loc});
+                        declare(Symbol{param, Symbol::Kind::Parameter, 0,
+                                       func.loc, {}, {}, std::nullopt});
                     }
                     visitBody(func.body);
                     popScope();
@@ -223,8 +240,8 @@ std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
                                       ? expressionEnd(*expr.expression)
                                       : expr.loc));
                     for (const auto &param : expr.params) {
-                        declare(Symbol{param, Symbol::Kind::VALUE, 0,
-                                       expr.loc});
+                        declare(Symbol{param, Symbol::Kind::Parameter, 0,
+                                       expr.loc, {}, {}, std::nullopt});
                     }
                     visitExpression(*expr.expression);
                     popScope();
@@ -302,8 +319,9 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                      if (varDecl.value) {
                          visitExpression(*varDecl.value);
                      }
-                     declare(Symbol{varDecl.identifier, Symbol::Kind::VALUE, 0,
-                                    varDecl.loc});
+                     declare(Symbol{varDecl.identifier,
+                                    Symbol::Kind::Variable, 0, varDecl.loc, {},
+                                    {}, std::nullopt});
                  },
                  [this](const VarAssignment &varAssign) {
                      expect(varAssign.identifier, varAssign.loc);
@@ -320,8 +338,8 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                              visitExpression(*value);
                          }
                      }
-                     declare(Symbol{listDecl.identifier, Symbol::Kind::LIST, 0,
-                                    listDecl.loc});
+                     declare(Symbol{listDecl.identifier, Symbol::Kind::List, 0,
+                                    listDecl.loc, {}, {}, std::nullopt});
                  },
                  [this](const DoInstruction &doInstr) {
                       if (!doInstr.qualifier.empty()) {
@@ -368,8 +386,9 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                  },
                  [this](const ForLoop &forLoop) {
                      pushScope(makeRange(forLoop.loc, forLoop.body.endLoc));
-                     declare(Symbol{forLoop.iterator, Symbol::Kind::VALUE, 0,
-                                    forLoop.loc});
+                     declare(Symbol{forLoop.iterator,
+                                    Symbol::Kind::Variable, 0, forLoop.loc, {},
+                                    {}, std::nullopt});
                      visitExpression(*forLoop.start);
                      visitExpression(*forLoop.end);
                      visitExpression(*forLoop.by);
@@ -526,6 +545,12 @@ bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
 }
 
 bool SemanticAnalyzer::declare(Symbol symbol) {
+    if (symbol.fileName.empty() && symbol.declaredAt.fileId >= 0 &&
+        static_cast<std::size_t>(symbol.declaredAt.fileId) <
+            mFileNames.size()) {
+        symbol.fileName =
+            mFileNames[static_cast<std::size_t>(symbol.declaredAt.fileId)];
+    }
     auto &scope = mScopes[static_cast<std::size_t>(mCurrentScope)];
     auto &symbols = scope.symbols;
     if (auto existing = symbols.find(symbol.name); existing != symbols.end()) {

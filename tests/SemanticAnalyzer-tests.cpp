@@ -1,4 +1,5 @@
 #include "doctest.h"
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -7,6 +8,7 @@ import junopl.parser;
 import junopl.parser.nodes;
 import junopl.semantic;
 import junopl.diagnostics.diagnostic;
+import junopl.diagnostics.sourcefile;
 
 namespace {
 std::vector<JunoPL::Diagnostic> analyze(const std::string &source) {
@@ -269,6 +271,76 @@ TEST_CASE("Semantic - symbols at position") {
 
     // A position in another file has no matching scope.
     CHECK(analyzer.symbolsAtPosition(99, 4, 20).empty());
+}
+
+TEST_CASE("Semantic - symbol metadata") {
+    std::string source = "program test;\n"
+                         "instr add(a) {\n"
+                         "    var local = a;\n"
+                         "}\n"
+                         "expr twice(x) x + x;\n"
+                         "var value = 1;\n"
+                         "list items = [1];\n"
+                         "on start(flag) {\n"
+                         "    do Game.display(flag);\n"
+                         "}\n";
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 3);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 3);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    std::vector<JunoPL::SourceFile> files(4);
+    files[3].path = "/tmp/demo.juno";
+
+    JunoPL::SemanticAnalyzer analyzer;
+    REQUIRE(analyzer.analyze(*parseOutput.root, files).empty());
+    REQUIRE(!analyzer.scopes().empty());
+
+    const auto &global = analyzer.scopes().front().symbols;
+
+    const auto &add = global.at("add");
+    CHECK(add.kind == JunoPL::Symbol::Kind::Instruction);
+    CHECK(add.arity == 1);
+    CHECK(add.parameters == std::vector<std::string>{"a"});
+    CHECK(add.fileName == "/tmp/demo.juno");
+    CHECK(add.declaredAt.fileId == 3);
+    CHECK_FALSE(add.docs.has_value());
+
+    const auto &twice = global.at("twice");
+    CHECK(twice.kind == JunoPL::Symbol::Kind::Expression);
+    CHECK(twice.arity == 1);
+    CHECK(twice.parameters == std::vector<std::string>{"x"});
+
+    CHECK(global.at("value").kind == JunoPL::Symbol::Kind::Variable);
+    CHECK(global.at("items").kind == JunoPL::Symbol::Kind::List);
+
+    const auto &start = global.at("start");
+    CHECK(start.kind == JunoPL::Symbol::Kind::Event);
+    CHECK(start.arity == 1);
+    CHECK(start.parameters == std::vector<std::string>{"flag"});
+
+    bool foundParameter = false;
+    bool foundLocal = false;
+    for (const auto &scope : analyzer.scopes()) {
+        if (auto it = scope.symbols.find("a"); it != scope.symbols.end()) {
+            foundParameter = it->second.kind == JunoPL::Symbol::Kind::Parameter;
+            CHECK(it->second.fileName == "/tmp/demo.juno");
+        }
+        if (auto it = scope.symbols.find("local"); it != scope.symbols.end()) {
+            foundLocal = it->second.kind == JunoPL::Symbol::Kind::Variable;
+            CHECK(it->second.fileName == "/tmp/demo.juno");
+        }
+        if (auto it = scope.symbols.find("flag"); it != scope.symbols.end()) {
+            CHECK(it->second.kind == JunoPL::Symbol::Kind::Parameter);
+        }
+    }
+    CHECK(foundParameter);
+    CHECK(foundLocal);
 }
 
 TEST_CASE("Semantic - orbit script parse") {

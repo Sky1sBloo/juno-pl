@@ -8,8 +8,9 @@ export module junopl.semantic;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
 import junopl.parser.nodes.expressions;
-import junopl.semantic.symbols;
+export import junopl.semantic.symbols;
 import junopl.diagnostics.diagnostic;
+import junopl.diagnostics.sourcefile;
 import junopl.common.location;
 import junopl.stl;
 namespace JunoPL {
@@ -21,6 +22,13 @@ Invariant: analyze() pushes the global scope before anything else, so
 declare() and lookup() are only valid while at least that scope exists.
      */
     std::vector<Diagnostic> analyze(const RootNode &root);
+
+    /**
+    Same as analyze(root), but also associates each file id with its file name
+    using the module loader's file table so symbols carry fileName metadata.
+     */
+    std::vector<Diagnostic>
+    analyze(const RootNode &root, const std::vector<SourceFile> &files);
 
     /** The flattened scope tree collected by the last analyze() call. */
     const std::vector<Scope> &scopes() const { return mScopes; }
@@ -85,6 +93,7 @@ declare() and lookup() are only valid while at least that scope exists.
     std::vector<Scope> mScopes;
     int mCurrentScope{-1};
     std::vector<Diagnostic> mDiagnostics;
+    std::vector<std::string> mFileNames;
     int mLoopDepth{0};
 };
 }
