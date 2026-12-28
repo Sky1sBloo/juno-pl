@@ -315,7 +315,8 @@ void SemanticAnalyzer::visitExpression(const Expression &expr) {
                 if (!call.qualifier.empty()) {
                     expectQualified(call.qualifier, call.identifier,
                                     call.params.size(),
-                                    JunoSTL::Operations::EXPRESSION, call.loc);
+                                    FunctionInfo::Operations::EXPRESSION,
+                                    call.loc);
                 } else {
                     expect(call.identifier, call.loc);
                 }
@@ -378,7 +379,7 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                           expectQualified(doInstr.qualifier,
                                           doInstr.identifier,
                                           doInstr.params.size(),
-                                          JunoSTL::Operations::INSTRUCTION,
+                                          FunctionInfo::Operations::INSTRUCTION,
                                           doInstr.loc);
                       } else {
                           expect(doInstr.identifier, doInstr.loc);
@@ -559,7 +560,7 @@ bool SemanticAnalyzer::expect(const std::string &name,
 bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
                                        const std::string &identifier,
                                        std::size_t argCount,
-                                       JunoSTL::Operations op,
+                                       FunctionInfo::Operations op,
                                        const SourceLocation &source) {
     if (!mValidateUses) {
         return true;

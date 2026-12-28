@@ -1,517 +1,601 @@
 module;
+#include <algorithm>
+#include <cstddef>
 #include <map>
 #include <string>
 #include <utility>
 #include <vector>
 module junopl.stl;
+import junopl.stl.functionsignature;
 namespace JunoPL {
-const std::map<std::pair<JunoSTL::Qualifiers, std::string>,
-               std::vector<JunoSTL::Function>>
+const std::map<std::pair<FunctionInfo::Qualifiers, std::string>,
+               std::vector<FunctionInfo>>
     JunoSTL::mRegistry = [] {
-        using Qualifiers = JunoSTL::Qualifiers;
-        using Operations = JunoSTL::Operations;
-        using ArityRange = JunoSTL::ArityRange;
-        using Function = JunoSTL::Function;
-        constexpr std::size_t kUnbounded = JunoSTL::kUnbounded;
-        std::map<std::pair<Qualifiers, std::string>, std::vector<Function>>
+        using Qualifiers = FunctionInfo::Qualifiers;
+        using Operations = FunctionInfo::Operations;
+        std::map<std::pair<Qualifiers, std::string>, std::vector<FunctionInfo>>
             registry;
-        auto add = [&registry](Qualifiers qualifier, Operations operation,
-                               std::string identifier,
-                               std::vector<ArityRange> arities) {
+        auto makeSignature = [](std::size_t count, bool variadic) {
+            Signature signature;
+            signature.parameters.resize(count);
+            signature.variadic = variadic;
+            return signature;
+        };
+        auto fixed = [&makeSignature](std::size_t count) {
+            return makeSignature(count, false);
+        };
+        auto variadic = [&makeSignature](std::size_t count) {
+            return makeSignature(count, true);
+        };
+        auto sameSignature = [](const Signature &a, const Signature &b) {
+            return a.variadic == b.variadic &&
+                   a.parameters.size() == b.parameters.size();
+        };
+        auto add = [&registry,
+                    &sameSignature](Qualifiers qualifier, Operations operation,
+                                    std::string identifier,
+                                    std::vector<Signature> signatures,
+                                    std::string docs = {}) {
             auto key = std::pair{qualifier, identifier};
-            registry[std::move(key)].push_back(Function{qualifier, operation,
-                                                        std::move(identifier),
-                                                        std::move(arities)});
+            auto &functions = registry[std::move(key)];
+            for (auto &function : functions) {
+                if (function.operation != operation) {
+                    continue;
+                }
+                if (function.docs.empty()) {
+                    function.docs = std::move(docs);
+                }
+                for (auto &signature : signatures) {
+                    const bool duplicate = std::any_of(
+                        function.signatures.begin(), function.signatures.end(),
+                        [&signature,
+                         &sameSignature](const Signature &existing) {
+                            return sameSignature(existing, signature);
+                        });
+                    if (!duplicate) {
+                        function.signatures.push_back(std::move(signature));
+                    }
+                }
+                return;
+            }
+            functions.push_back(
+                FunctionInfo{qualifier, operation, std::move(identifier),
+                             std::move(docs), std::move(signatures)});
         };
 
         // Program Flow - instructions
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "delay", {{1, 1}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "delayUntil", {{1, 1}});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "delay",
+            {Signature{{{"seconds", "Duration in seconds."}}}},
+            "Pauses the program for the specified duration.");
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "delayUntil",
+            {fixed(1)});
 
         // Operators - math expressions
-        add(Qualifiers::MATH, Operations::EXPRESSION, "random", {{2, 2}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "min", {{2, 2}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "max", {{2, 2}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "not", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "abs", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "floor", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "ceil", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "round", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "sqrt", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "sin", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "cos", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "tan", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "asin", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "acos", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "atan", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "ln", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "log", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "deg2rad", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "rad2deg", {{1, 1}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "atan2", {{2, 2}});
-        add(Qualifiers::MATH, Operations::EXPRESSION, "pow", {{2, 2}});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "random", {fixed(2)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "min", {fixed(2)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "max", {fixed(2)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "not", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "abs", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "floor", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "ceil", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "round", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "sqrt", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "sin", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "cos", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "tan", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "asin", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "acos", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "atan", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "ln", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "log", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "deg2rad", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "rad2deg", {fixed(1)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "atan2", {fixed(2)});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "pow", {fixed(2)});
         // Escape hatch for Vizzy's evaluate-expression block
-        add(Qualifiers::MATH, Operations::EXPRESSION, "evaluate", {{1, 1}});
+        add(Qualifiers::MATH, Operations::EXPRESSION, "evaluate", {fixed(1)});
 
         // Operators - string expressions (String. and Strings. both work)
-        add(Qualifiers::STRINGS, Operations::EXPRESSION, "join",
-            {{2, kUnbounded}});
-        add(Qualifiers::STRINGS, Operations::EXPRESSION, "lengthOf", {{1, 1}});
-        add(Qualifiers::STRINGS, Operations::EXPRESSION, "letterOf", {{2, 2}});
-        add(Qualifiers::STRINGS, Operations::EXPRESSION, "substr", {{3, 3}});
+        add(Qualifiers::STRINGS, Operations::EXPRESSION, "join", {variadic(2)});
+        add(Qualifiers::STRINGS, Operations::EXPRESSION, "lengthOf",
+            {fixed(1)});
+        add(Qualifiers::STRINGS, Operations::EXPRESSION, "letterOf",
+            {fixed(2)});
+        add(Qualifiers::STRINGS, Operations::EXPRESSION, "substr", {fixed(3)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "strContains",
-            {{2, 2}});
+            {fixed(2)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "format",
-            {{1, kUnbounded}});
+            {variadic(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyAcceleration",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION,
-            "friendlyAngularVelocity", {{1, 1}});
+            "friendlyAngularVelocity", {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyCoordinate",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyDensity",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyDistance",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyEnergy",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyForce",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyIsp",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyMass",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyPower",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyPressure",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyTemperature",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyTime",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyDate",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::STRINGS, Operations::EXPRESSION, "friendlyVelocity",
-            {{1, 1}});
+            {fixed(1)});
 
         // Operators - vector expressions
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vec", {{3, 3}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vecLength", {{1, 1}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vecX", {{1, 1}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vecY", {{1, 1}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vecZ", {{1, 1}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "normalize", {{1, 1}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "angle", {{2, 2}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "clamp", {{2, 2}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "cross", {{2, 2}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "dot", {{2, 2}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "dist", {{2, 2}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "min", {{2, 2}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "max", {{2, 2}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "project", {{2, 2}});
-        add(Qualifiers::VECTOR, Operations::EXPRESSION, "scale", {{2, 2}});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vec", {fixed(3)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vecLength",
+            {fixed(1)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vecX", {fixed(1)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vecY", {fixed(1)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "vecZ", {fixed(1)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "normalize",
+            {fixed(1)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "angle", {fixed(2)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "clamp", {fixed(2)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "cross", {fixed(2)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "dot", {fixed(2)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "dist", {fixed(2)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "min", {fixed(2)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "max", {fixed(2)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "project", {fixed(2)});
+        add(Qualifiers::VECTOR, Operations::EXPRESSION, "scale", {fixed(2)});
 
         // Operators - Game.funk
-        add(Qualifiers::GAME, Operations::EXPRESSION, "funk", {{1, 1}});
+        add(Qualifiers::GAME, Operations::EXPRESSION, "funk", {fixed(1)});
 
         // Craft Instructions - input instructions
-        add(Qualifiers::INPUT, Operations::INSTRUCTION, "throttle", {{1, 1}});
-        add(Qualifiers::INPUT, Operations::INSTRUCTION, "pitch", {{1, 1}});
-        add(Qualifiers::INPUT, Operations::INSTRUCTION, "roll", {{1, 1}});
-        add(Qualifiers::INPUT, Operations::INSTRUCTION, "yaw", {{1, 1}});
-        add(Qualifiers::INPUT, Operations::INSTRUCTION, "brake", {{1, 1}});
-        add(Qualifiers::INPUT, Operations::INSTRUCTION, "slider", {{2, 2}});
+        add(Qualifiers::INPUT, Operations::INSTRUCTION, "throttle", {fixed(1)});
+        add(Qualifiers::INPUT, Operations::INSTRUCTION, "pitch", {fixed(1)});
+        add(Qualifiers::INPUT, Operations::INSTRUCTION, "roll", {fixed(1)});
+        add(Qualifiers::INPUT, Operations::INSTRUCTION, "yaw", {fixed(1)});
+        add(Qualifiers::INPUT, Operations::INSTRUCTION, "brake", {fixed(1)});
+        add(Qualifiers::INPUT, Operations::INSTRUCTION, "slider", {fixed(2)});
         add(Qualifiers::INPUT, Operations::INSTRUCTION, "translateForward",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::INPUT, Operations::INSTRUCTION, "translateRight",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::INPUT, Operations::INSTRUCTION, "translateUp",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::INPUT, Operations::INSTRUCTION, "activationGroup",
-            {{2, 2}});
+            {fixed(2)});
         add(Qualifiers::INPUT, Operations::INSTRUCTION, "translationMode",
-            {{1, 1}});
+            {fixed(1)});
 
         // Craft Instructions - craft state
-        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "pitchTo", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "headingTo", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "setTarget", {{1, 1}});
+        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "pitchTo", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "headingTo",
+            {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "setTarget",
+            {fixed(1)});
         add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockPrograde",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockRetrograde",
-            {{0, 0}});
-        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockNone", {{0, 0}});
-        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockTarget", {{0, 0}});
+            {fixed(0)});
+        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockNone", {fixed(0)});
+        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockTarget",
+            {fixed(0)});
         add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockBurnNode",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockCurrent",
-            {{0, 0}});
-        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockVector", {{3, 3}});
+            {fixed(0)});
+        add(Qualifiers::CRAFT, Operations::INSTRUCTION, "lockVector",
+            {fixed(3)});
         add(Qualifiers::CRAFT, Operations::INSTRUCTION, "activateStage",
-            {{0, 0}});
+            {fixed(0)});
 
         // Craft Instructions - part control
-        add(Qualifiers::PART, Operations::INSTRUCTION, "activate", {{2, 2}});
-        add(Qualifiers::PART, Operations::INSTRUCTION, "focus", {{2, 2}});
-        add(Qualifiers::PART, Operations::INSTRUCTION, "name", {{2, 2}});
-        add(Qualifiers::PART, Operations::INSTRUCTION, "explode", {{1, 2}});
+        add(Qualifiers::PART, Operations::INSTRUCTION, "activate", {fixed(2)});
+        add(Qualifiers::PART, Operations::INSTRUCTION, "focus", {fixed(2)});
+        add(Qualifiers::PART, Operations::INSTRUCTION, "name", {fixed(2)});
+        add(Qualifiers::PART, Operations::INSTRUCTION, "explode",
+            {fixed(1), fixed(2)});
         add(Qualifiers::PART, Operations::INSTRUCTION, "fuelTransfer",
-            {{2, 2}});
+            {fixed(2)});
 
         // Craft Instructions - game actions
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeNormal",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModePaused",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeSlowMotion",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeFastForward",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp1",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp2",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp3",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp4",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp5",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp6",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp7",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp8",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp9",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "setTimeModeWarp10",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "switchToCraft",
-            {{1, 1}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "beep", {{3, 3}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "sineBeep", {{3, 3}});
+            {fixed(1)});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "beep", {fixed(3)});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "sineBeep", {fixed(3)});
         add(Qualifiers::GAME, Operations::INSTRUCTION, "sineTriangle",
-            {{3, 3}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "sineSaw", {{3, 3}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "sineSquare", {{3, 3}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "sineNoise", {{3, 3}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "flightLog", {{1, 2}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "localLog", {{1, 1}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "display", {{1, 1}});
-        add(Qualifiers::GAME, Operations::INSTRUCTION, "speak", {{3, 3}});
-        add(Qualifiers::GAME, Operations::EXPRESSION, "frequencyOf", {{2, 2}});
+            {fixed(3)});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "sineSaw", {fixed(3)});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "sineSquare",
+            {fixed(3)});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "sineNoise", {fixed(3)});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "flightLog",
+            {fixed(1), fixed(2)});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "localLog", {fixed(1)});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "display", {fixed(1)});
+        add(Qualifiers::GAME, Operations::INSTRUCTION, "speak", {fixed(3)});
+        add(Qualifiers::GAME, Operations::EXPRESSION, "frequencyOf",
+            {fixed(2)});
 
         // Craft Instructions - camera controls
-        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "zoom", {{1, 1}});
-        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "xRotation", {{1, 1}});
-        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "yRotation", {{1, 1}});
-        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "tilt", {{1, 1}});
-        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "mode", {{1, 1}});
-        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "modeIndex", {{1, 1}});
+        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "zoom", {fixed(1)});
+        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "xRotation",
+            {fixed(1)});
+        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "yRotation",
+            {fixed(1)});
+        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "tilt", {fixed(1)});
+        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "mode", {fixed(1)});
+        add(Qualifiers::CAMERA, Operations::INSTRUCTION, "modeIndex",
+            {fixed(1)});
         add(Qualifiers::CAMERA, Operations::INSTRUCTION, "targetOffset",
-            {{1, 1}, {3, 3}});
+            {fixed(1), fixed(3)});
 
         // Craft Information - expressions
-        add(Qualifiers::ALTITUDE, Operations::EXPRESSION, "getAGL", {{0, 0}});
-        add(Qualifiers::ALTITUDE, Operations::EXPRESSION, "getASL", {{0, 0}});
-        add(Qualifiers::ALTITUDE, Operations::EXPRESSION, "getASF", {{0, 0}});
+        add(Qualifiers::ALTITUDE, Operations::EXPRESSION, "getAGL", {fixed(0)});
+        add(Qualifiers::ALTITUDE, Operations::EXPRESSION, "getASL", {fixed(0)});
+        add(Qualifiers::ALTITUDE, Operations::EXPRESSION, "getASF", {fixed(0)});
 
-        add(Qualifiers::ORBIT, Operations::EXPRESSION, "ap", {{0, 0}});
-        add(Qualifiers::ORBIT, Operations::EXPRESSION, "pe", {{0, 0}});
-        add(Qualifiers::ORBIT, Operations::EXPRESSION, "timeToAp", {{0, 0}});
-        add(Qualifiers::ORBIT, Operations::EXPRESSION, "timeToPe", {{0, 0}});
+        add(Qualifiers::ORBIT, Operations::EXPRESSION, "ap", {fixed(0)});
+        add(Qualifiers::ORBIT, Operations::EXPRESSION, "pe", {fixed(0)});
+        add(Qualifiers::ORBIT, Operations::EXPRESSION, "timeToAp", {fixed(0)});
+        add(Qualifiers::ORBIT, Operations::EXPRESSION, "timeToPe", {fixed(0)});
         add(Qualifiers::ORBIT, Operations::EXPRESSION, "eccentricity",
-            {{0, 0}});
-        add(Qualifiers::ORBIT, Operations::EXPRESSION, "inclination", {{0, 0}});
-        add(Qualifiers::ORBIT, Operations::EXPRESSION, "period", {{0, 0}});
-        add(Qualifiers::ORBIT, Operations::EXPRESSION, "planetName", {{0, 0}});
+            {fixed(0)});
+        add(Qualifiers::ORBIT, Operations::EXPRESSION, "inclination",
+            {fixed(0)});
+        add(Qualifiers::ORBIT, Operations::EXPRESSION, "period", {fixed(0)});
+        add(Qualifiers::ORBIT, Operations::EXPRESSION, "planetName",
+            {fixed(0)});
 
         add(Qualifiers::ATMOSPHERE, Operations::EXPRESSION, "density",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::ATMOSPHERE, Operations::EXPRESSION, "pressure",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::ATMOSPHERE, Operations::EXPRESSION, "speedOfSound",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::ATMOSPHERE, Operations::EXPRESSION, "temperature",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::ATMOSPHERE, Operations::EXPRESSION, "elements",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::ATMOSPHERE, Operations::EXPRESSION, "composition",
-            {{0, 0}});
+            {fixed(0)});
 
         add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "engineThrust",
-            {{0, 0}});
-        add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "mass", {{0, 0}});
+            {fixed(0)});
+        add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "mass",
+            {fixed(0)});
         add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "dryMass",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "fuelMass",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "maxEngineThrust",
-            {{0, 0}});
-        add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "twr", {{0, 0}});
+            {fixed(0)});
+        add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "twr", {fixed(0)});
         add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "currentISP",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "stageDeltaV",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::PERFORMANCE, Operations::EXPRESSION, "stageBurnTime",
-            {{0, 0}});
+            {fixed(0)});
 
-        add(Qualifiers::FUEL, Operations::EXPRESSION, "battery", {{0, 0}});
-        add(Qualifiers::FUEL, Operations::EXPRESSION, "stageFuel", {{0, 0}});
-        add(Qualifiers::FUEL, Operations::EXPRESSION, "monoProp", {{0, 0}});
-        add(Qualifiers::FUEL, Operations::EXPRESSION, "totalFuel", {{0, 0}});
+        add(Qualifiers::FUEL, Operations::EXPRESSION, "battery", {fixed(0)});
+        add(Qualifiers::FUEL, Operations::EXPRESSION, "stageFuel", {fixed(0)});
+        add(Qualifiers::FUEL, Operations::EXPRESSION, "monoProp", {fixed(0)});
+        add(Qualifiers::FUEL, Operations::EXPRESSION, "totalFuel", {fixed(0)});
 
-        add(Qualifiers::TERRAIN, Operations::EXPRESSION, "height", {{1, 1}});
-        add(Qualifiers::TERRAIN, Operations::EXPRESSION, "color", {{1, 1}});
+        add(Qualifiers::TERRAIN, Operations::EXPRESSION, "height", {fixed(1)});
+        add(Qualifiers::TERRAIN, Operations::EXPRESSION, "color", {fixed(1)});
 
-        add(Qualifiers::LISTOP, Operations::EXPRESSION, "create", {{1, 1}});
-        add(Qualifiers::LISTOP, Operations::EXPRESSION, "get", {{2, 2}});
-        add(Qualifiers::LISTOP, Operations::EXPRESSION, "length", {{1, 1}});
-        add(Qualifiers::LISTOP, Operations::EXPRESSION, "index", {{2, 2}});
+        add(Qualifiers::LISTOP, Operations::EXPRESSION, "create", {fixed(1)});
+        add(Qualifiers::LISTOP, Operations::EXPRESSION, "get", {fixed(2)});
+        add(Qualifiers::LISTOP, Operations::EXPRESSION, "length", {fixed(1)});
+        add(Qualifiers::LISTOP, Operations::EXPRESSION, "index", {fixed(2)});
 
-        add(Qualifiers::NAV, Operations::EXPRESSION, "position", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "target", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "heading", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "pitch", {{0, 0}});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "position", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "target", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "heading", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "pitch", {fixed(0)});
         add(Qualifiers::NAV, Operations::EXPRESSION, "autopilotHeading",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::NAV, Operations::EXPRESSION, "autopilotPitch",
-            {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "bankAngle", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "angleOfAttack", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "sideSlip", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "northVector", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "eastVector", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "rollAxis", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "pitchAxis", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "yawAxis", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "craftRight", {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "craftUp", {{0, 0}});
+            {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "bankAngle", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "angleOfAttack",
+            {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "sideSlip", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "northVector", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "eastVector", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "rollAxis", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "pitchAxis", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "yawAxis", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "craftRight", {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "craftUp", {fixed(0)});
         add(Qualifiers::NAV, Operations::EXPRESSION, "craftDirection",
-            {{0, 0}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "toLatLongAGL", {{1, 1}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "toLatLongASL", {{1, 1}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "toPosition", {{1, 1}});
+            {fixed(0)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "toLatLongAGL",
+            {fixed(1)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "toLatLongASL",
+            {fixed(1)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "toPosition", {fixed(1)});
         add(Qualifiers::NAV, Operations::EXPRESSION, "toPositionOverSea",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::NAV, Operations::EXPRESSION, "getHeightAtLatLong",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::NAV, Operations::EXPRESSION, "getColorAtLatLong",
-            {{1, 1}});
-        add(Qualifiers::NAV, Operations::EXPRESSION, "castRay", {{2, 2}});
+            {fixed(1)});
+        add(Qualifiers::NAV, Operations::EXPRESSION, "castRay", {fixed(2)});
 
-        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "orbit", {{0, 0}});
-        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "surface", {{0, 0}});
-        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "target", {{0, 0}});
-        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "gravity", {{0, 0}});
-        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "drag", {{0, 0}});
+        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "orbit", {fixed(0)});
+        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "surface",
+            {fixed(0)});
+        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "target", {fixed(0)});
+        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "gravity",
+            {fixed(0)});
+        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "drag", {fixed(0)});
         add(Qualifiers::VELOCITY, Operations::EXPRESSION, "acceleration",
-            {{0, 0}});
-        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "angular", {{0, 0}});
-        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "lateral", {{0, 0}});
-        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "vertical", {{0, 0}});
-        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "mach", {{0, 0}});
+            {fixed(0)});
+        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "angular",
+            {fixed(0)});
+        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "lateral",
+            {fixed(0)});
+        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "vertical",
+            {fixed(0)});
+        add(Qualifiers::VELOCITY, Operations::EXPRESSION, "mach", {fixed(0)});
 
-        add(Qualifiers::TARGET, Operations::EXPRESSION, "name", {{0, 0}});
-        add(Qualifiers::TARGET, Operations::EXPRESSION, "planet", {{0, 0}});
+        add(Qualifiers::TARGET, Operations::EXPRESSION, "name", {fixed(0)});
+        add(Qualifiers::TARGET, Operations::EXPRESSION, "planet", {fixed(0)});
 
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "throttle", {{0, 0}});
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "pitch", {{0, 0}});
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "roll", {{0, 0}});
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "yaw", {{0, 0}});
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "brake", {{0, 0}});
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "slider", {{1, 1}});
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "slider2", {{0, 0}});
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "slider3", {{0, 0}});
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "slider4", {{0, 0}});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "throttle", {fixed(0)});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "pitch", {fixed(0)});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "roll", {fixed(0)});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "yaw", {fixed(0)});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "brake", {fixed(0)});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "slider", {fixed(1)});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "slider2", {fixed(0)});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "slider3", {fixed(0)});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "slider4", {fixed(0)});
         add(Qualifiers::INPUT, Operations::EXPRESSION, "translateForward",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::INPUT, Operations::EXPRESSION, "translateRight",
-            {{0, 0}});
-        add(Qualifiers::INPUT, Operations::EXPRESSION, "translateUp", {{0, 0}});
+            {fixed(0)});
+        add(Qualifiers::INPUT, Operations::EXPRESSION, "translateUp",
+            {fixed(0)});
         add(Qualifiers::INPUT, Operations::EXPRESSION, "translationMode",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::INPUT, Operations::EXPRESSION, "activationGroup",
-            {{1, 1}});
+            {fixed(1)});
 
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "name",
-            {{0, 0}, {1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "idOf", {{1, 1}});
+            {fixed(0), fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "idOf", {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "isGrounded",
-            {{0, 0}, {1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "idOf", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "position", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "velocity", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "isPlayer", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "altitude", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "isDestroyed", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "mass", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "partCount", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "planet", {{1, 1}});
+            {fixed(0), fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "idOf", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "position", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "velocity", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "isPlayer", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "altitude", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "isDestroyed",
+            {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "mass", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "partCount", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "planet", {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "boundingBoxMin",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "boundingBoxMax",
-            {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "ap", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "pe", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "period", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "ap", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "pe", {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "period", {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "apoapsisTime",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "periapsisTime",
-            {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "inclination", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "inclination",
+            {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "eccentricity",
-            {{1, 1}});
+            {fixed(1)});
 
-        add(Qualifiers::CAMERA, Operations::EXPRESSION, "position", {{0, 0}});
-        add(Qualifiers::CAMERA, Operations::EXPRESSION, "pointing", {{0, 0}});
+        add(Qualifiers::CAMERA, Operations::EXPRESSION, "position", {fixed(0)});
+        add(Qualifiers::CAMERA, Operations::EXPRESSION, "pointing", {fixed(0)});
         add(Qualifiers::CAMERA, Operations::EXPRESSION, "upDirection",
-            {{0, 0}});
-        add(Qualifiers::CAMERA, Operations::EXPRESSION, "mode", {{0, 0}});
-        add(Qualifiers::CAMERA, Operations::EXPRESSION, "modeIndex", {{0, 0}});
-        add(Qualifiers::CAMERA, Operations::EXPRESSION, "rotationX", {{0, 0}});
-        add(Qualifiers::CAMERA, Operations::EXPRESSION, "rotationY", {{0, 0}});
-        add(Qualifiers::CAMERA, Operations::EXPRESSION, "tilt", {{0, 0}});
-        add(Qualifiers::CAMERA, Operations::EXPRESSION, "zoom", {{0, 0}});
+            {fixed(0)});
+        add(Qualifiers::CAMERA, Operations::EXPRESSION, "mode", {fixed(0)});
+        add(Qualifiers::CAMERA, Operations::EXPRESSION, "modeIndex",
+            {fixed(0)});
+        add(Qualifiers::CAMERA, Operations::EXPRESSION, "rotationX",
+            {fixed(0)});
+        add(Qualifiers::CAMERA, Operations::EXPRESSION, "rotationY",
+            {fixed(0)});
+        add(Qualifiers::CAMERA, Operations::EXPRESSION, "tilt", {fixed(0)});
+        add(Qualifiers::CAMERA, Operations::EXPRESSION, "zoom", {fixed(0)});
         add(Qualifiers::CAMERA, Operations::EXPRESSION, "soundFrequency",
-            {{2, 2}});
+            {fixed(2)});
         add(Qualifiers::CAMERA, Operations::EXPRESSION, "targetOffset",
-            {{0, 0}});
+            {fixed(0)});
 
-        add(Qualifiers::MISC, Operations::EXPRESSION, "grounded", {{0, 0}});
-        add(Qualifiers::MISC, Operations::EXPRESSION, "stage", {{0, 0}});
-        add(Qualifiers::MISC, Operations::EXPRESSION, "numStages", {{0, 0}});
+        add(Qualifiers::MISC, Operations::EXPRESSION, "grounded", {fixed(0)});
+        add(Qualifiers::MISC, Operations::EXPRESSION, "stage", {fixed(0)});
+        add(Qualifiers::MISC, Operations::EXPRESSION, "numStages", {fixed(0)});
         add(Qualifiers::MISC, Operations::EXPRESSION, "solarRadiation",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::MISC, Operations::EXPRESSION, "cameraPosition",
-            {{0, 0}});
+            {fixed(0)});
         add(Qualifiers::MISC, Operations::EXPRESSION, "cameraPointing",
-            {{0, 0}});
-        add(Qualifiers::MISC, Operations::EXPRESSION, "cameraUp", {{0, 0}});
-        add(Qualifiers::MISC, Operations::EXPRESSION, "pidPitch", {{0, 0}});
-        add(Qualifiers::MISC, Operations::EXPRESSION, "pidRoll", {{0, 0}});
+            {fixed(0)});
+        add(Qualifiers::MISC, Operations::EXPRESSION, "cameraUp", {fixed(0)});
+        add(Qualifiers::MISC, Operations::EXPRESSION, "pidPitch", {fixed(0)});
+        add(Qualifiers::MISC, Operations::EXPRESSION, "pidRoll", {fixed(0)});
 
-        add(Qualifiers::TIME, Operations::EXPRESSION, "sinceLaunch", {{0, 0}});
-        add(Qualifiers::TIME, Operations::EXPRESSION, "delta", {{0, 0}});
-        add(Qualifiers::TIME, Operations::EXPRESSION, "total", {{0, 0}});
-        add(Qualifiers::TIME, Operations::EXPRESSION, "warpAmount", {{0, 0}});
-        add(Qualifiers::TIME, Operations::EXPRESSION, "realTime", {{0, 0}});
+        add(Qualifiers::TIME, Operations::EXPRESSION, "sinceLaunch",
+            {fixed(0)});
+        add(Qualifiers::TIME, Operations::EXPRESSION, "delta", {fixed(0)});
+        add(Qualifiers::TIME, Operations::EXPRESSION, "total", {fixed(0)});
+        add(Qualifiers::TIME, Operations::EXPRESSION, "warpAmount", {fixed(0)});
+        add(Qualifiers::TIME, Operations::EXPRESSION, "realTime", {fixed(0)});
 
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "radius", {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "mass", {{1, 1}});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "radius", {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "mass", {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "atmosphereHeight",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "atmosphereElements",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "atmosphereComposition",
-            {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "soiRadius", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "soiRadius",
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "solarPosition",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "childPlanets",
-            {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "crafts", {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "craftID", {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "parent", {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "structures", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "crafts", {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "craftID", {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "parent", {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "structures",
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "hydrosphereElement",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "hydrosphereDensity",
-            {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "velocity", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "velocity", {fixed(1)});
 
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "hasTerrain", {{1, 1}});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "hasTerrain",
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "atmosphereDensity",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "atmosphereScale",
-            {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "soiradius", {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "day", {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "year", {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "ap", {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "pe", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "soiradius",
+            {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "day", {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "year", {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "ap", {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "pe", {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "apoapsistime",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "periapsistime",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "periapsisargument",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "rightascension",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "trueanomaly",
-            {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "period", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "period", {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "inclination",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "eccentricity",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "meananomaly",
-            {{1, 1}});
-        add(Qualifiers::PLANET, Operations::EXPRESSION, "meanmotion", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::PLANET, Operations::EXPRESSION, "meanmotion",
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "semimajoraxis",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::PLANET, Operations::EXPRESSION, "semiminoraxis",
-            {{1, 1}});
+            {fixed(1)});
 
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "meanAnomaly", {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "meanMotion", {{1, 1}});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "meanAnomaly",
+            {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "meanMotion",
+            {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "periapsisArgument",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "rightAscension",
-            {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "trueAnomaly", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "trueAnomaly",
+            {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "semiMajorAxis",
-            {{1, 1}});
+            {fixed(1)});
         add(Qualifiers::CRAFT, Operations::EXPRESSION, "semiMinorAxis",
-            {{1, 1}});
-        add(Qualifiers::CRAFT, Operations::EXPRESSION, "nameToID", {{1, 1}});
+            {fixed(1)});
+        add(Qualifiers::CRAFT, Operations::EXPRESSION, "nameToID", {fixed(1)});
 
-        add(Qualifiers::PART, Operations::EXPRESSION, "thisID", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "nameToID", {{1, 1}});
+        add(Qualifiers::PART, Operations::EXPRESSION, "thisID", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "nameToID", {fixed(1)});
 
-        add(Qualifiers::RAYCAST, Operations::EXPRESSION, "raycast", {{2, 2}});
+        add(Qualifiers::RAYCAST, Operations::EXPRESSION, "raycast", {fixed(2)});
 
-        add(Qualifiers::PART, Operations::EXPRESSION, "idOf", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "activated", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "name", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "mass", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "dryMass", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "wetMass", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "partType", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "position", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "temperature", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "drag", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "fuelTransfer", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "idToName", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "minPartId", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "maxPartId", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "underwater", {{1, 1}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "localToPCI", {{2, 2}});
-        add(Qualifiers::PART, Operations::EXPRESSION, "pciToLocal", {{2, 2}});
+        add(Qualifiers::PART, Operations::EXPRESSION, "idOf", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "activated", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "name", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "mass", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "dryMass", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "wetMass", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "partType", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "position", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "temperature",
+            {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "drag", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "fuelTransfer",
+            {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "idToName", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "minPartId", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "maxPartId", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "underwater", {fixed(1)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "localToPCI", {fixed(2)});
+        add(Qualifiers::PART, Operations::EXPRESSION, "pciToLocal", {fixed(2)});
 
         // Events - variables
         add(Qualifiers::INPUT, Operations::INSTRUCTION, "setVariable",
-            {{2, 2}});
+            {fixed(2)});
 
         // Lists - qualified form only: Lists.insert(ident, value, ...)
-        add(Qualifiers::LISTS, Operations::INSTRUCTION, "add", {{2, 2}});
+        add(Qualifiers::LISTS, Operations::INSTRUCTION, "add", {fixed(2)});
         add(Qualifiers::LISTS, Operations::INSTRUCTION, "insert",
-            {{2, kUnbounded}});
-        add(Qualifiers::LISTS, Operations::INSTRUCTION, "set", {{3, 3}});
-        add(Qualifiers::LISTS, Operations::INSTRUCTION, "remove", {{2, 2}});
-        add(Qualifiers::LISTS, Operations::INSTRUCTION, "clear", {{1, 1}});
-        add(Qualifiers::LISTS, Operations::INSTRUCTION, "sort", {{1, 1}});
-        add(Qualifiers::LISTS, Operations::INSTRUCTION, "reverse", {{1, 1}});
-        add(Qualifiers::LISTS, Operations::EXPRESSION, "length", {{1, 1}});
-        add(Qualifiers::LISTS, Operations::EXPRESSION, "idxOf", {{2, 2}});
-        add(Qualifiers::LISTS, Operations::EXPRESSION, "index", {{2, 2}});
+            {variadic(2)});
+        add(Qualifiers::LISTS, Operations::INSTRUCTION, "set", {fixed(3)});
+        add(Qualifiers::LISTS, Operations::INSTRUCTION, "remove", {fixed(2)});
+        add(Qualifiers::LISTS, Operations::INSTRUCTION, "clear", {fixed(1)});
+        add(Qualifiers::LISTS, Operations::INSTRUCTION, "sort", {fixed(1)});
+        add(Qualifiers::LISTS, Operations::INSTRUCTION, "reverse", {fixed(1)});
+        add(Qualifiers::LISTS, Operations::EXPRESSION, "length", {fixed(1)});
+        add(Qualifiers::LISTS, Operations::EXPRESSION, "idxOf", {fixed(2)});
+        add(Qualifiers::LISTS, Operations::EXPRESSION, "index", {fixed(2)});
 
         // Sockets service mod - instructions (only available when the
         // socketsMod config setting is enabled)
-        add(Qualifiers::SOCKET, Operations::INSTRUCTION, "start", {{2, 2}});
-        add(Qualifiers::SOCKET, Operations::INSTRUCTION, "send", {{2, 999}});
-        add(Qualifiers::SOCKET, Operations::INSTRUCTION, "stop", {{1, 1}});
+        add(Qualifiers::SOCKET, Operations::INSTRUCTION, "start", {fixed(2)});
+        add(Qualifiers::SOCKET, Operations::INSTRUCTION, "send", {variadic(2)});
+        add(Qualifiers::SOCKET, Operations::INSTRUCTION, "stop", {fixed(1)});
 
         return registry;
     }();

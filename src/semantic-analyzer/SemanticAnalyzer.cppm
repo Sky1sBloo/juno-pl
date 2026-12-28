@@ -87,7 +87,8 @@ export class SemanticAnalyzer {
     // For stl functions
     bool expectQualified(const std::string &qualifier,
                          const std::string &identifier, std::size_t argCount,
-                         JunoSTL::Operations op, const SourceLocation &source);
+                         FunctionInfo::Operations op,
+                         const SourceLocation &source);
     bool declare(Symbol symbol);
 
     // Scope range helpers

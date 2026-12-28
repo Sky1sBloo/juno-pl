@@ -1,10 +1,11 @@
 /**
 Contains the standard library registry: every valid qualified call, with the
-operations (instruction vs expression) and parameter counts each accepts.
-The definitions live in StandardLibrary.cpp.
+operations (instruction vs expression), signatures, documentation, and query
+APIs used by validation, completion, hover, and signature help. The definitions
+live in FunctionRegistry.cpp.
  */
 module;
-#include <limits>
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -12,122 +13,111 @@ module;
 #include <utility>
 #include <vector>
 export module junopl.stl;
+export import junopl.stl.functionsignature;
 
 namespace JunoPL {
 export class JunoSTL {
   public:
-    enum class Qualifiers {
-        COMMON, // No qualifier
-        // General utilities
-        MATH,
-        STRINGS,
-        INPUT,
-        LISTS,
-        VECTOR,
-        // Game information
-        GAME,
-        CRAFT,
-        PART,
-        CAMERA,
-        // Flight and navigation
-        NAV,
-        ALTITUDE,
-        VELOCITY,
-        ORBIT,
-        PLANET,
-        ATMOSPHERE,
-        FUEL,
-        TIME,
-        PERFORMANCE,
-        TERRAIN,
-        LISTOP,
-        RAYCAST,
-        TARGET,
-        MISC,
-        SOCKET
-    };
-
-    // To identify if this is an instruction (do) or an expression
-    enum class Operations { INSTRUCTION, EXPRESSION };
-
-    /** Upper bound for variadic functions, e.g. String.join. */
-    static constexpr std::size_t kUnbounded =
-        std::numeric_limits<std::size_t>::max();
-
-    /** Inclusive parameter-count range a signature accepts. */
-    struct ArityRange {
-        std::size_t min;
-        std::size_t max;
-    };
-
-    struct Function {
-        Qualifiers qualifier;
-        Operations operation;
-        std::string identifier;
-        std::vector<ArityRange> arities;
-
-        /** True when argCount falls inside any registered range. */
-        bool accepts(std::size_t argCount) const;
-
-        /** Human-readable summary of the accepted argument counts. */
-        std::string describeArities() const;
-    };
-
     /**
     Converts a qualifier string (e.g. "Math", "String") to a Qualifiers
     enum value. Returns COMMON when the string is empty or unknown.
      */
-    static Qualifiers qualifierFromString(const std::string &qualifier);
+    static FunctionInfo::Qualifiers
+    qualifierFromString(const std::string &qualifier);
+
+    /**
+    Parses a qualifier string, returning std::nullopt for unknown non-empty
+    qualifiers. An empty string maps to COMMON.
+     */
+    static std::optional<FunctionInfo::Qualifiers>
+    tryQualifierFromString(const std::string &qualifier);
 
     /**
     Converts a Qualifiers enum value back to its string form (e.g. "Math").
     Returns "Common" for Qualifiers::COMMON or any unknown value.
      */
-    static std::string qualifierToString(Qualifiers qualifier);
+    static std::string qualifierToString(FunctionInfo::Qualifiers qualifier);
+
+    /** Returns every known qualifier for qualifier completion. */
+    static std::vector<FunctionInfo::Qualifiers> qualifiers();
 
     /**
     To find registered definition in the standard library by enum qualifier.
-    Returns the first registered signature for the name (instruction or
+    Returns the first registered function for the name (instruction or
     expression); use the operation-aware overload to pick one.
      */
-    static std::optional<Function> find(Qualifiers q, const std::string &ident);
+    static std::optional<FunctionInfo> find(FunctionInfo::Qualifiers q,
+                                            const std::string &ident);
 
     /**
     To find registered definition in the standard library by string qualifier
      */
-    static std::optional<Function> find(const std::string &qualifier,
-                                        const std::string &ident);
+    static std::optional<FunctionInfo> find(const std::string &qualifier,
+                                            const std::string &ident);
 
     /**
-    To find a registered definition matching both qualifier and operation type.
+    To find a registered function matching both qualifier and operation type.
     Use this when the call site is known to be either an instruction (do)
     or an expression, so only functions registered for that context match.
     The same name can be registered for both contexts, e.g. Input.throttle(x)
     as an instruction and Input.throttle() as an expression.
      */
-    static std::optional<Function> find(Qualifiers q, const std::string &ident,
-                                        Operations op);
+    static std::optional<FunctionInfo> find(FunctionInfo::Qualifiers q,
+                                            const std::string &ident,
+                                            FunctionInfo::Operations op);
 
     /**
     String-qualifier variant of the operation-aware find.
      */
-    static std::optional<Function>
-    find(const std::string &qualifier, const std::string &ident, Operations op);
+    static std::optional<FunctionInfo> find(const std::string &qualifier,
+                                            const std::string &ident,
+                                            FunctionInfo::Operations op);
+
+    /**
+    Returns every function registered for the qualifier and operation type,
+    sorted by identifier. Used for member completion after a qualifier.
+     */
+    static std::vector<FunctionInfo> functions(FunctionInfo::Qualifiers q,
+                                               FunctionInfo::Operations op);
+
+    /**
+    Returns every function registered for the qualifier across operations,
+    sorted by identifier.
+     */
+    static std::vector<FunctionInfo> functions(FunctionInfo::Qualifiers q);
+
+    /**
+    Returns the signature accepting argCount for a qualified call, used by
+    signature help. Returns std::nullopt when no signature matches.
+     */
+    static std::optional<Signature> signatureFor(FunctionInfo::Qualifiers q,
+                                                 const std::string &ident,
+                                                 FunctionInfo::Operations op,
+                                                 std::size_t argCount);
+
+    /**
+    String-qualifier variant of signatureFor.
+     */
+    static std::optional<Signature> signatureFor(const std::string &qualifier,
+                                                 const std::string &ident,
+                                                 FunctionInfo::Operations op,
+                                                 std::size_t argCount);
 
   private:
     /**
     Every standard-library function, keyed by (qualifier, identifier) so the
     map stays sorted for lookup. Each key maps to one entry per operation —
     the same name can be both an instruction and an expression — and each
-    entry lists the parameter-count ranges it accepts (kUnbounded for
-    variadic functions such as String.join).
+    entry carries its signatures and docs.
      */
-    static const std::map<std::pair<Qualifiers, std::string>,
-                          std::vector<Function>>
+    static const std::map<std::pair<FunctionInfo::Qualifiers, std::string>,
+                          std::vector<FunctionInfo>>
         mRegistry;
 
-    static const std::unordered_map<std::string, Qualifiers> kQualifierMap;
+    static const std::unordered_map<std::string, FunctionInfo::Qualifiers>
+        kQualifierMap;
 
-    static const std::map<Qualifiers, std::string> kQualifierReverseMap;
+    static const std::map<FunctionInfo::Qualifiers, std::string>
+        kQualifierReverseMap;
 };
 }

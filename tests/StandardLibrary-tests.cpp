@@ -1,11 +1,13 @@
 #include "doctest.h"
+#include <algorithm>
 #include <string>
 
 import junopl.stl;
 
+using JunoPL::FunctionInfo;
 using JunoPL::JunoSTL;
-using Qualifiers = JunoSTL::Qualifiers;
-using Operations = JunoSTL::Operations;
+using Qualifiers = FunctionInfo::Qualifiers;
+using Operations = FunctionInfo::Operations;
 
 TEST_CASE("STL - qualified lookup") {
     auto delay =
@@ -297,4 +299,120 @@ TEST_CASE("STL - Socket functions are instructions") {
 TEST_CASE("STL - Socket qualifier string") {
     CHECK(JunoSTL::qualifierFromString("Socket") == Qualifiers::SOCKET);
     CHECK(JunoSTL::qualifierToString(Qualifiers::SOCKET) == "Socket");
+}
+
+TEST_CASE("STL - qualifier lookup and listing") {
+    CHECK(JunoSTL::tryQualifierFromString("Game") == Qualifiers::GAME);
+    CHECK(JunoSTL::tryQualifierFromString("String") == Qualifiers::STRINGS);
+    CHECK(JunoSTL::tryQualifierFromString("") == Qualifiers::COMMON);
+    CHECK_FALSE(JunoSTL::tryQualifierFromString("Unknown").has_value());
+
+    auto all = JunoSTL::qualifiers();
+    CHECK(std::find(all.begin(), all.end(), Qualifiers::GAME) != all.end());
+    CHECK(std::find(all.begin(), all.end(), Qualifiers::SOCKET) != all.end());
+    CHECK(std::find(all.begin(), all.end(), Qualifiers::COMMON) != all.end());
+}
+
+TEST_CASE("STL - function listing for completion") {
+    auto instructions =
+        JunoSTL::functions(Qualifiers::GAME, Operations::INSTRUCTION);
+    REQUIRE(!instructions.empty());
+    bool hasDelay = false;
+    bool hasBeep = false;
+    bool hasFrequencyOf = false;
+    for (const auto &function : instructions) {
+        CHECK(function.qualifier == Qualifiers::GAME);
+        CHECK(function.operation == Operations::INSTRUCTION);
+        if (function.identifier == "delay") {
+            hasDelay = true;
+        }
+        if (function.identifier == "beep") {
+            hasBeep = true;
+        }
+        if (function.identifier == "frequencyOf") {
+            hasFrequencyOf = true;
+        }
+    }
+    CHECK(hasDelay);
+    CHECK(hasBeep);
+    CHECK_FALSE(hasFrequencyOf);
+    CHECK(std::is_sorted(
+        instructions.begin(), instructions.end(),
+        [](const FunctionInfo &a, const FunctionInfo &b) {
+            return a.identifier < b.identifier;
+        }));
+
+    auto expressions =
+        JunoSTL::functions(Qualifiers::GAME, Operations::EXPRESSION);
+    CHECK(std::any_of(expressions.begin(), expressions.end(),
+                      [](const FunctionInfo &function) {
+                          return function.identifier == "frequencyOf";
+                      }));
+    CHECK_FALSE(std::any_of(expressions.begin(), expressions.end(),
+                            [](const FunctionInfo &function) {
+                                return function.identifier == "delay";
+                            }));
+
+    auto all = JunoSTL::functions(Qualifiers::GAME);
+    CHECK(std::any_of(all.begin(), all.end(),
+                      [](const FunctionInfo &function) {
+                          return function.identifier == "delay" &&
+                                 function.operation ==
+                                     Operations::INSTRUCTION;
+                      }));
+    CHECK(std::any_of(
+        all.begin(), all.end(), [](const FunctionInfo &function) {
+            return function.identifier == "frequencyOf" &&
+                   function.operation == Operations::EXPRESSION;
+        }));
+    CHECK(JunoSTL::functions(Qualifiers::COMMON, Operations::INSTRUCTION)
+              .empty());
+}
+
+TEST_CASE("STL - signatures and metadata") {
+    auto delay =
+        JunoSTL::find(Qualifiers::GAME, "delay", Operations::INSTRUCTION);
+    REQUIRE(delay.has_value());
+    CHECK(delay->docs == "Pauses the program for the specified duration.");
+    REQUIRE(delay->signatures.size() == 1);
+    const auto &seconds = delay->signatures.front();
+    CHECK_FALSE(seconds.variadic);
+    REQUIRE(seconds.parameters.size() == 1);
+    CHECK(seconds.parameters.front().name == "seconds");
+    CHECK(seconds.parameters.front().docs == "Duration in seconds.");
+
+    auto delaySignature = JunoSTL::signatureFor(
+        Qualifiers::GAME, "delay", Operations::INSTRUCTION, 1);
+    REQUIRE(delaySignature.has_value());
+    CHECK(delaySignature->parameters.size() == 1);
+    CHECK_FALSE(JunoSTL::signatureFor(Qualifiers::GAME, "delay",
+                                      Operations::INSTRUCTION, 2)
+                    .has_value());
+
+    auto joinSignature =
+        JunoSTL::signatureFor("String", "join", Operations::EXPRESSION, 4);
+    REQUIRE(joinSignature.has_value());
+    CHECK(joinSignature->variadic);
+    CHECK(joinSignature->parameters.size() == 2);
+    CHECK_FALSE(JunoSTL::signatureFor("Unknown", "join",
+                                      Operations::EXPRESSION, 2)
+                    .has_value());
+
+    auto targetOffset = JunoSTL::find(Qualifiers::CAMERA, "targetOffset",
+                                      Operations::INSTRUCTION);
+    REQUIRE(targetOffset.has_value());
+    CHECK(targetOffset->signatures.size() == 2);
+    auto targetOne =
+        JunoSTL::signatureFor(Qualifiers::CAMERA, "targetOffset",
+                              Operations::INSTRUCTION, 1);
+    REQUIRE(targetOne.has_value());
+    CHECK(targetOne->parameters.size() == 1);
+    auto targetThree =
+        JunoSTL::signatureFor(Qualifiers::CAMERA, "targetOffset",
+                              Operations::INSTRUCTION, 3);
+    REQUIRE(targetThree.has_value());
+    CHECK(targetThree->parameters.size() == 3);
+    CHECK_FALSE(JunoSTL::signatureFor(Qualifiers::CAMERA, "targetOffset",
+                                      Operations::INSTRUCTION, 2)
+                    .has_value());
 }

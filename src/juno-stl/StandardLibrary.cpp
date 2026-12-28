@@ -1,10 +1,8 @@
 /**
-Definitions for the standard library registry: the arity checks, the qualifier
-maps, and every registered standard-library function.
+Definitions for the standard library registry queries and qualifier maps.
  */
 module;
 #include <cstddef>
-#include <format>
 #include <map>
 #include <optional>
 #include <string>
@@ -13,47 +11,28 @@ module;
 #include <vector>
 
 module junopl.stl;
+import junopl.stl.functionsignature;
 
 namespace JunoPL {
-bool JunoSTL::Function::accepts(std::size_t argCount) const {
-    for (const auto &range : arities) {
-        if (argCount >= range.min && argCount <= range.max) {
-            return true;
-        }
-    }
-    return false;
+FunctionInfo::Qualifiers
+JunoSTL::qualifierFromString(const std::string &qualifier) {
+    return tryQualifierFromString(qualifier).value_or(
+        FunctionInfo::Qualifiers::COMMON);
 }
 
-std::string JunoSTL::Function::describeArities() const {
-    std::string description;
-    for (std::size_t i = 0; i < arities.size(); ++i) {
-        const auto &range = arities[i];
-        if (i > 0) {
-            description += " or ";
-        }
-        if (range.min == range.max) {
-            description += std::format("{} argument{}", range.min,
-                                       range.min == 1 ? "" : "s");
-        } else if (range.max == kUnbounded) {
-            description += std::format("at least {} argument{}", range.min,
-                                       range.min == 1 ? "" : "s");
-        } else {
-            description +=
-                std::format("{} to {} arguments", range.min, range.max);
-        }
+std::optional<FunctionInfo::Qualifiers>
+JunoSTL::tryQualifierFromString(const std::string &qualifier) {
+    if (qualifier.empty()) {
+        return FunctionInfo::Qualifiers::COMMON;
     }
-    return description;
-}
-
-JunoSTL::Qualifiers JunoSTL::qualifierFromString(const std::string &qualifier) {
     auto it = kQualifierMap.find(qualifier);
-    if (it != kQualifierMap.end()) {
-        return it->second;
+    if (it == kQualifierMap.end()) {
+        return std::nullopt;
     }
-    return Qualifiers::COMMON;
+    return it->second;
 }
 
-std::string JunoSTL::qualifierToString(JunoSTL::Qualifiers qualifier) {
+std::string JunoSTL::qualifierToString(FunctionInfo::Qualifiers qualifier) {
     auto it = kQualifierReverseMap.find(qualifier);
     if (it != kQualifierReverseMap.end()) {
         return it->second;
@@ -61,8 +40,17 @@ std::string JunoSTL::qualifierToString(JunoSTL::Qualifiers qualifier) {
     return "Common";
 }
 
-std::optional<JunoSTL::Function> JunoSTL::find(JunoSTL::Qualifiers q,
-                                               const std::string &ident) {
+std::vector<FunctionInfo::Qualifiers> JunoSTL::qualifiers() {
+    std::vector<FunctionInfo::Qualifiers> result;
+    result.reserve(kQualifierReverseMap.size());
+    for (const auto &entry : kQualifierReverseMap) {
+        result.push_back(entry.first);
+    }
+    return result;
+}
+
+std::optional<FunctionInfo> JunoSTL::find(FunctionInfo::Qualifiers q,
+                                          const std::string &ident) {
     auto it = mRegistry.find({q, ident});
     if (it == mRegistry.end() || it->second.empty()) {
         return std::nullopt;
@@ -70,85 +58,145 @@ std::optional<JunoSTL::Function> JunoSTL::find(JunoSTL::Qualifiers q,
     return it->second.front();
 }
 
-std::optional<JunoSTL::Function> JunoSTL::find(const std::string &qualifier,
-                                               const std::string &ident) {
-    return find(qualifierFromString(qualifier), ident);
+std::optional<FunctionInfo> JunoSTL::find(const std::string &qualifier,
+                                          const std::string &ident) {
+    auto q = tryQualifierFromString(qualifier);
+    if (!q.has_value()) {
+        return std::nullopt;
+    }
+    return find(*q, ident);
 }
 
-std::optional<JunoSTL::Function> JunoSTL::find(JunoSTL::Qualifiers q,
-                                               const std::string &ident,
-                                               JunoSTL::Operations op) {
+std::optional<FunctionInfo> JunoSTL::find(FunctionInfo::Qualifiers q,
+                                          const std::string &ident,
+                                          FunctionInfo::Operations op) {
     auto it = mRegistry.find({q, ident});
     if (it == mRegistry.end()) {
         return std::nullopt;
     }
-    for (const auto &signature : it->second) {
-        if (signature.operation == op) {
+    for (const auto &function : it->second) {
+        if (function.operation == op) {
+            return function;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<FunctionInfo> JunoSTL::find(const std::string &qualifier,
+                                          const std::string &ident,
+                                          FunctionInfo::Operations op) {
+    auto q = tryQualifierFromString(qualifier);
+    if (!q.has_value()) {
+        return std::nullopt;
+    }
+    return find(*q, ident, op);
+}
+
+std::vector<FunctionInfo> JunoSTL::functions(FunctionInfo::Qualifiers q,
+                                             FunctionInfo::Operations op) {
+    std::vector<FunctionInfo> result;
+    auto it = mRegistry.lower_bound({q, ""});
+    for (; it != mRegistry.end() && it->first.first == q; ++it) {
+        for (const auto &function : it->second) {
+            if (function.operation == op) {
+                result.push_back(function);
+            }
+        }
+    }
+    return result;
+}
+
+std::vector<FunctionInfo> JunoSTL::functions(FunctionInfo::Qualifiers q) {
+    std::vector<FunctionInfo> result;
+    auto it = mRegistry.lower_bound({q, ""});
+    for (; it != mRegistry.end() && it->first.first == q; ++it) {
+        for (const auto &function : it->second) {
+            result.push_back(function);
+        }
+    }
+    return result;
+}
+
+std::optional<Signature> JunoSTL::signatureFor(FunctionInfo::Qualifiers q,
+                                               const std::string &ident,
+                                               FunctionInfo::Operations op,
+                                               std::size_t argCount) {
+    auto function = find(q, ident, op);
+    if (!function.has_value()) {
+        return std::nullopt;
+    }
+    for (const auto &signature : function->signatures) {
+        if (signature.accepts(argCount)) {
             return signature;
         }
     }
     return std::nullopt;
 }
 
-std::optional<JunoSTL::Function> JunoSTL::find(const std::string &qualifier,
+std::optional<Signature> JunoSTL::signatureFor(const std::string &qualifier,
                                                const std::string &ident,
-                                               JunoSTL::Operations op) {
-    return find(qualifierFromString(qualifier), ident, op);
+                                               FunctionInfo::Operations op,
+                                               std::size_t argCount) {
+    auto q = tryQualifierFromString(qualifier);
+    if (!q.has_value()) {
+        return std::nullopt;
+    }
+    return signatureFor(*q, ident, op, argCount);
 }
 
-const std::unordered_map<std::string, JunoSTL::Qualifiers>
-    JunoSTL::kQualifierMap = {{"Math", JunoSTL::Qualifiers::MATH},
-                              {"String", JunoSTL::Qualifiers::STRINGS},
-                              {"Strings", JunoSTL::Qualifiers::STRINGS},
-                              {"Input", JunoSTL::Qualifiers::INPUT},
-                              {"Lists", JunoSTL::Qualifiers::LISTS},
-                              {"ListOp", JunoSTL::Qualifiers::LISTOP},
-                              {"Vector", JunoSTL::Qualifiers::VECTOR},
-                              {"Game", JunoSTL::Qualifiers::GAME},
-                              {"Craft", JunoSTL::Qualifiers::CRAFT},
-                              {"Part", JunoSTL::Qualifiers::PART},
-                              {"Terrain", JunoSTL::Qualifiers::TERRAIN},
-                              {"Camera", JunoSTL::Qualifiers::CAMERA},
-                              {"Nav", JunoSTL::Qualifiers::NAV},
-                              {"Altitude", JunoSTL::Qualifiers::ALTITUDE},
-                              {"Velocity", JunoSTL::Qualifiers::VELOCITY},
-                              {"Orbit", JunoSTL::Qualifiers::ORBIT},
-                              {"Planet", JunoSTL::Qualifiers::PLANET},
-                              {"Atmosphere", JunoSTL::Qualifiers::ATMOSPHERE},
-                              {"Fuel", JunoSTL::Qualifiers::FUEL},
-                              {"Time", JunoSTL::Qualifiers::TIME},
-                              {"Performance", JunoSTL::Qualifiers::PERFORMANCE},
-                              {"Terrain", JunoSTL::Qualifiers::TERRAIN},
-                              {"ListOp", JunoSTL::Qualifiers::LISTOP},
-                              {"Raycast", JunoSTL::Qualifiers::RAYCAST},
-                              {"Target", JunoSTL::Qualifiers::TARGET},
-                              {"Misc", JunoSTL::Qualifiers::MISC},
-                              {"Socket", JunoSTL::Qualifiers::SOCKET}};
+const std::unordered_map<std::string, FunctionInfo::Qualifiers>
+    JunoSTL::kQualifierMap = {
+        {"Math", FunctionInfo::Qualifiers::MATH},
+        {"String", FunctionInfo::Qualifiers::STRINGS},
+        {"Strings", FunctionInfo::Qualifiers::STRINGS},
+        {"Input", FunctionInfo::Qualifiers::INPUT},
+        {"Lists", FunctionInfo::Qualifiers::LISTS},
+        {"ListOp", FunctionInfo::Qualifiers::LISTOP},
+        {"Vector", FunctionInfo::Qualifiers::VECTOR},
+        {"Game", FunctionInfo::Qualifiers::GAME},
+        {"Craft", FunctionInfo::Qualifiers::CRAFT},
+        {"Part", FunctionInfo::Qualifiers::PART},
+        {"Terrain", FunctionInfo::Qualifiers::TERRAIN},
+        {"Camera", FunctionInfo::Qualifiers::CAMERA},
+        {"Nav", FunctionInfo::Qualifiers::NAV},
+        {"Altitude", FunctionInfo::Qualifiers::ALTITUDE},
+        {"Velocity", FunctionInfo::Qualifiers::VELOCITY},
+        {"Orbit", FunctionInfo::Qualifiers::ORBIT},
+        {"Planet", FunctionInfo::Qualifiers::PLANET},
+        {"Atmosphere", FunctionInfo::Qualifiers::ATMOSPHERE},
+        {"Fuel", FunctionInfo::Qualifiers::FUEL},
+        {"Time", FunctionInfo::Qualifiers::TIME},
+        {"Performance", FunctionInfo::Qualifiers::PERFORMANCE},
+        {"Raycast", FunctionInfo::Qualifiers::RAYCAST},
+        {"Target", FunctionInfo::Qualifiers::TARGET},
+        {"Misc", FunctionInfo::Qualifiers::MISC},
+        {"Socket", FunctionInfo::Qualifiers::SOCKET}};
 
-const std::map<JunoSTL::Qualifiers, std::string> JunoSTL::kQualifierReverseMap =
-    {{JunoSTL::Qualifiers::COMMON, "Common"},
-     {JunoSTL::Qualifiers::MATH, "Math"},
-     {JunoSTL::Qualifiers::STRINGS, "Strings"},
-     {JunoSTL::Qualifiers::INPUT, "Input"},
-     {JunoSTL::Qualifiers::LISTS, "Lists"},
-     {JunoSTL::Qualifiers::VECTOR, "Vector"},
-     {JunoSTL::Qualifiers::GAME, "Game"},
-     {JunoSTL::Qualifiers::CRAFT, "Craft"},
-     {JunoSTL::Qualifiers::PART, "Part"},
-     {JunoSTL::Qualifiers::CAMERA, "Camera"},
-     {JunoSTL::Qualifiers::NAV, "Nav"},
-     {JunoSTL::Qualifiers::ALTITUDE, "Altitude"},
-     {JunoSTL::Qualifiers::VELOCITY, "Velocity"},
-     {JunoSTL::Qualifiers::ORBIT, "Orbit"},
-     {JunoSTL::Qualifiers::PLANET, "Planet"},
-     {JunoSTL::Qualifiers::ATMOSPHERE, "Atmosphere"},
-     {JunoSTL::Qualifiers::FUEL, "Fuel"},
-     {JunoSTL::Qualifiers::TIME, "Time"},
-     {JunoSTL::Qualifiers::PERFORMANCE, "Performance"},
-     {JunoSTL::Qualifiers::TERRAIN, "Terrain"},
-     {JunoSTL::Qualifiers::LISTOP, "ListOp"},
-     {JunoSTL::Qualifiers::RAYCAST, "Raycast"},
-     {JunoSTL::Qualifiers::TARGET, "Target"},
-     {JunoSTL::Qualifiers::MISC, "Misc"},
-     {JunoSTL::Qualifiers::SOCKET, "Socket"}};
+const std::map<FunctionInfo::Qualifiers, std::string>
+    JunoSTL::kQualifierReverseMap = {
+        {FunctionInfo::Qualifiers::COMMON, "Common"},
+        {FunctionInfo::Qualifiers::MATH, "Math"},
+        {FunctionInfo::Qualifiers::STRINGS, "Strings"},
+        {FunctionInfo::Qualifiers::INPUT, "Input"},
+        {FunctionInfo::Qualifiers::LISTS, "Lists"},
+        {FunctionInfo::Qualifiers::VECTOR, "Vector"},
+        {FunctionInfo::Qualifiers::GAME, "Game"},
+        {FunctionInfo::Qualifiers::CRAFT, "Craft"},
+        {FunctionInfo::Qualifiers::PART, "Part"},
+        {FunctionInfo::Qualifiers::CAMERA, "Camera"},
+        {FunctionInfo::Qualifiers::NAV, "Nav"},
+        {FunctionInfo::Qualifiers::ALTITUDE, "Altitude"},
+        {FunctionInfo::Qualifiers::VELOCITY, "Velocity"},
+        {FunctionInfo::Qualifiers::ORBIT, "Orbit"},
+        {FunctionInfo::Qualifiers::PLANET, "Planet"},
+        {FunctionInfo::Qualifiers::ATMOSPHERE, "Atmosphere"},
+        {FunctionInfo::Qualifiers::FUEL, "Fuel"},
+        {FunctionInfo::Qualifiers::TIME, "Time"},
+        {FunctionInfo::Qualifiers::PERFORMANCE, "Performance"},
+        {FunctionInfo::Qualifiers::TERRAIN, "Terrain"},
+        {FunctionInfo::Qualifiers::LISTOP, "ListOp"},
+        {FunctionInfo::Qualifiers::RAYCAST, "Raycast"},
+        {FunctionInfo::Qualifiers::TARGET, "Target"},
+        {FunctionInfo::Qualifiers::MISC, "Misc"},
+        {FunctionInfo::Qualifiers::SOCKET, "Socket"}};
 }
