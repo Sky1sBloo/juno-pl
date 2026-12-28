@@ -314,31 +314,27 @@ TEST_CASE("Semantic - symbol metadata") {
     CHECK(add.parameters == std::vector<std::string>{"a"});
     CHECK(add.fileName == "/tmp/demo.juno");
     CHECK(add.declaredAt.fileId == 3);
-    REQUIRE(add.docs.has_value());
-    CHECK(*add.docs == "Adds values.");
+    CHECK(add.docs == "Adds values.");
 
     const auto &twice = global.at("twice");
     CHECK(twice.kind == JunoPL::Symbol::Kind::Expression);
     CHECK(twice.arity == 1);
     CHECK(twice.parameters == std::vector<std::string>{"x"});
-    REQUIRE(twice.docs.has_value());
-    CHECK(*twice.docs == "Twice.");
+    CHECK(twice.docs == "Twice.");
 
     const auto &value = global.at("value");
     CHECK(value.kind == JunoPL::Symbol::Kind::Variable);
-    REQUIRE(value.docs.has_value());
-    CHECK(*value.docs == "A value.");
+    CHECK(value.docs == "A value.");
 
     const auto &items = global.at("items");
     CHECK(items.kind == JunoPL::Symbol::Kind::List);
-    CHECK_FALSE(items.docs.has_value());
+    CHECK(items.docs.empty());
 
     const auto &start = global.at("start");
     CHECK(start.kind == JunoPL::Symbol::Kind::Event);
     CHECK(start.arity == 1);
     CHECK(start.parameters == std::vector<std::string>{"flag"});
-    REQUIRE(start.docs.has_value());
-    CHECK(*start.docs == "Event docs.");
+    CHECK(start.docs == "Event docs.");
 
     bool foundParameter = false;
     bool foundLocal = false;
@@ -346,17 +342,16 @@ TEST_CASE("Semantic - symbol metadata") {
         if (auto it = scope.symbols.find("a"); it != scope.symbols.end()) {
             foundParameter = it->second.kind == JunoPL::Symbol::Kind::Parameter;
             CHECK(it->second.fileName == "/tmp/demo.juno");
-            CHECK_FALSE(it->second.docs.has_value());
+            CHECK(it->second.docs.empty());
         }
         if (auto it = scope.symbols.find("local"); it != scope.symbols.end()) {
             foundLocal = it->second.kind == JunoPL::Symbol::Kind::Variable;
             CHECK(it->second.fileName == "/tmp/demo.juno");
-            REQUIRE(it->second.docs.has_value());
-            CHECK(*it->second.docs == "Local value.");
+            CHECK(it->second.docs == "Local value.");
         }
         if (auto it = scope.symbols.find("flag"); it != scope.symbols.end()) {
             CHECK(it->second.kind == JunoPL::Symbol::Kind::Parameter);
-            CHECK_FALSE(it->second.docs.has_value());
+            CHECK(it->second.docs.empty());
         }
     }
     CHECK(foundParameter);
