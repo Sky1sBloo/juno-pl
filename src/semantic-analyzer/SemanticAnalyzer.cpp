@@ -17,15 +17,6 @@ template <class... Ts> struct Overload : Ts... {
 };
 
 namespace JunoPL {
-namespace {
-std::optional<std::string> docsFromNode(const std::string &docs) {
-    if (docs.empty()) {
-        return std::nullopt;
-    }
-    return docs;
-}
-} // namespace
-
 SourceRange SemanticAnalyzer::makeRange(const SourceLocation &start,
                                         const SourceLocation &end) {
     SourceRange range;
@@ -203,7 +194,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                 [this](const EventNode &event) {
                     declare(Symbol{event.identifier, Symbol::Kind::Event,
                                    event.params.size(), event.loc, {},
-                                   event.params, docsFromNode(event.docs)});
+                                   event.params, event.docs});
                 },
                 [](const ReceiveSocketNode &) {
                     // receive socket handler names are not referenced by
@@ -213,22 +204,21 @@ void SemanticAnalyzer::run(const RootNode &root,
                     declare(Symbol{func.identifier,
                                    Symbol::Kind::Instruction,
                                    func.params.size(), func.loc, {},
-                                   func.params, docsFromNode(func.docs)});
+                                   func.params, func.docs});
                 },
                 [this](const VarDeclaration &varDecl) {
                     declare(Symbol{varDecl.identifier,
                                    Symbol::Kind::Variable, 0, varDecl.loc, {},
-                                   {}, docsFromNode(varDecl.docs)});
+                                   {}, varDecl.docs});
                 },
                 [this](const CustomExpression &expr) {
                     declare(Symbol{expr.identifier, Symbol::Kind::Expression,
                                    expr.params.size(), expr.loc, {},
-                                   expr.params, docsFromNode(expr.docs)});
+                                   expr.params, expr.docs});
                 },
                 [this](const ListDeclaration &listDecl) {
                     declare(Symbol{listDecl.identifier, Symbol::Kind::List, 0,
-                                   listDecl.loc, {}, {},
-                                   docsFromNode(listDecl.docs)});
+                                   listDecl.loc, {}, {}, listDecl.docs});
                 },
             },
             node);
@@ -246,7 +236,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                     pushScope(makeRange(event.loc, event.body.endLoc));
                     for (const auto &param : event.params) {
                         declare(Symbol{param, Symbol::Kind::Parameter, 0,
-                                       event.loc, {}, {}, std::nullopt});
+                                       event.loc, {}, {}, {}});
                     }
                     visitBody(event.body);
                     popScope();
@@ -255,7 +245,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                     pushScope(makeRange(recv.loc, recv.body.endLoc));
                     for (const auto &param : recv.params) {
                         declare(Symbol{param, Symbol::Kind::Parameter, 0,
-                                       recv.loc, {}, {}, std::nullopt});
+                                       recv.loc, {}, {}, {}});
                     }
                     visitBody(recv.body);
                     popScope();
@@ -264,7 +254,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                     pushScope(makeRange(func.loc, func.body.endLoc));
                     for (const auto &param : func.params) {
                         declare(Symbol{param, Symbol::Kind::Parameter, 0,
-                                       func.loc, {}, {}, std::nullopt});
+                                       func.loc, {}, {}, {}});
                     }
                     visitBody(func.body);
                     popScope();
@@ -281,7 +271,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                                       : expr.loc));
                     for (const auto &param : expr.params) {
                         declare(Symbol{param, Symbol::Kind::Parameter, 0,
-                                       expr.loc, {}, {}, std::nullopt});
+                                       expr.loc, {}, {}, {}});
                     }
                     visitExpression(*expr.expression);
                     popScope();
@@ -325,7 +315,8 @@ void SemanticAnalyzer::visitExpression(const Expression &expr) {
                 if (!call.qualifier.empty()) {
                     expectQualified(call.qualifier, call.identifier,
                                     call.params.size(),
-                                    JunoSTL::Operations::EXPRESSION, call.loc);
+                                    FunctionInfo::Operations::EXPRESSION,
+                                    call.loc);
                 } else {
                     expect(call.identifier, call.loc);
                 }
@@ -363,7 +354,7 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                      }
                      declare(Symbol{varDecl.identifier,
                                     Symbol::Kind::Variable, 0, varDecl.loc, {},
-                                    {}, docsFromNode(varDecl.docs)});
+                                    {}, varDecl.docs});
                  },
                  [this](const VarAssignment &varAssign) {
                      expect(varAssign.identifier, varAssign.loc);
@@ -381,15 +372,14 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                          }
                      }
                      declare(Symbol{listDecl.identifier, Symbol::Kind::List, 0,
-                                    listDecl.loc, {}, {},
-                                    docsFromNode(listDecl.docs)});
+                                    listDecl.loc, {}, {}, listDecl.docs});
                  },
                  [this](const DoInstruction &doInstr) {
                       if (!doInstr.qualifier.empty()) {
                           expectQualified(doInstr.qualifier,
                                           doInstr.identifier,
                                           doInstr.params.size(),
-                                          JunoSTL::Operations::INSTRUCTION,
+                                          FunctionInfo::Operations::INSTRUCTION,
                                           doInstr.loc);
                       } else {
                           expect(doInstr.identifier, doInstr.loc);
@@ -431,7 +421,7 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                      pushScope(makeRange(forLoop.loc, forLoop.body.endLoc));
                      declare(Symbol{forLoop.iterator,
                                     Symbol::Kind::Variable, 0, forLoop.loc, {},
-                                    {}, std::nullopt});
+                                    {}, {}});
                      visitExpression(*forLoop.start);
                      visitExpression(*forLoop.end);
                      visitExpression(*forLoop.by);
@@ -570,7 +560,7 @@ bool SemanticAnalyzer::expect(const std::string &name,
 bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
                                        const std::string &identifier,
                                        std::size_t argCount,
-                                       JunoSTL::Operations op,
+                                       FunctionInfo::Operations op,
                                        const SourceLocation &source) {
     if (!mValidateUses) {
         return true;

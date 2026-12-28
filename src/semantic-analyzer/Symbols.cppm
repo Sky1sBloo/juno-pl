@@ -26,8 +26,8 @@ export struct Symbol {
     std::string fileName;
     // Parameter names for callables, in signature order.
     std::vector<std::string> parameters;
-    // Optional documentation/hover text.
-    std::optional<std::string> docs;
+    // Documentation/hover text, empty when none.
+    std::string docs;
 };
 
 export struct Scope {
