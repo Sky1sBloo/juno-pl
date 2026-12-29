@@ -1,4 +1,5 @@
 module;
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -138,6 +139,7 @@ SourceLocation SemanticAnalyzer::rootEnd(const RootNode &root) {
 
 void SemanticAnalyzer::reset() {
     mScopes.clear();
+    mReferences.clear();
     mCurrentScope = -1;
     mDiagnostics.clear();
     mFileNames.clear();
@@ -194,7 +196,8 @@ void SemanticAnalyzer::run(const RootNode &root,
                 [this](const EventNode &event) {
                     declare(Symbol{event.identifier, Symbol::Kind::Event,
                                    event.params.size(), event.loc, {},
-                                   event.params, event.docs});
+                                   event.params, event.docs,
+                                   event.identifierLoc});
                 },
                 [](const ReceiveSocketNode &) {
                     // receive socket handler names are not referenced by
@@ -204,21 +207,24 @@ void SemanticAnalyzer::run(const RootNode &root,
                     declare(Symbol{func.identifier,
                                    Symbol::Kind::Instruction,
                                    func.params.size(), func.loc, {},
-                                   func.params, func.docs});
+                                   func.params, func.docs,
+                                   func.identifierLoc});
                 },
                 [this](const VarDeclaration &varDecl) {
                     declare(Symbol{varDecl.identifier,
                                    Symbol::Kind::Variable, 0, varDecl.loc, {},
-                                   {}, varDecl.docs});
+                                   {}, varDecl.docs, varDecl.identifierLoc});
                 },
                 [this](const CustomExpression &expr) {
                     declare(Symbol{expr.identifier, Symbol::Kind::Expression,
                                    expr.params.size(), expr.loc, {},
-                                   expr.params, expr.docs});
+                                   expr.params, expr.docs,
+                                   expr.identifierLoc});
                 },
                 [this](const ListDeclaration &listDecl) {
                     declare(Symbol{listDecl.identifier, Symbol::Kind::List, 0,
-                                   listDecl.loc, {}, {}, listDecl.docs});
+                                   listDecl.loc, {}, {}, listDecl.docs,
+                                   listDecl.identifierLoc});
                 },
             },
             node);
@@ -234,27 +240,36 @@ void SemanticAnalyzer::run(const RootNode &root,
                 },
                 [this](const EventNode &event) {
                     pushScope(makeRange(event.loc, event.body.endLoc));
-                    for (const auto &param : event.params) {
-                        declare(Symbol{param, Symbol::Kind::Parameter, 0,
-                                       event.loc, {}, {}, {}});
+                    for (std::size_t i = 0; i < event.params.size(); ++i) {
+                        const SourceLocation loc =
+                            i < event.paramLocs.size() ? event.paramLocs[i]
+                                                       : event.identifierLoc;
+                        declare(Symbol{event.params[i], Symbol::Kind::Parameter,
+                                       0, event.loc, {}, {}, {}, loc});
                     }
                     visitBody(event.body);
                     popScope();
                 },
                 [this](const ReceiveSocketNode &recv) {
                     pushScope(makeRange(recv.loc, recv.body.endLoc));
-                    for (const auto &param : recv.params) {
-                        declare(Symbol{param, Symbol::Kind::Parameter, 0,
-                                       recv.loc, {}, {}, {}});
+                    for (std::size_t i = 0; i < recv.params.size(); ++i) {
+                        const SourceLocation loc =
+                            i < recv.paramLocs.size() ? recv.paramLocs[i]
+                                                      : recv.loc;
+                        declare(Symbol{recv.params[i], Symbol::Kind::Parameter,
+                                       0, recv.loc, {}, {}, {}, loc});
                     }
                     visitBody(recv.body);
                     popScope();
                 },
                 [this](const FunctionNode &func) {
                     pushScope(makeRange(func.loc, func.body.endLoc));
-                    for (const auto &param : func.params) {
-                        declare(Symbol{param, Symbol::Kind::Parameter, 0,
-                                       func.loc, {}, {}, {}});
+                    for (std::size_t i = 0; i < func.params.size(); ++i) {
+                        const SourceLocation loc =
+                            i < func.paramLocs.size() ? func.paramLocs[i]
+                                                      : func.identifierLoc;
+                        declare(Symbol{func.params[i], Symbol::Kind::Parameter,
+                                       0, func.loc, {}, {}, {}, loc});
                     }
                     visitBody(func.body);
                     popScope();
@@ -269,11 +284,16 @@ void SemanticAnalyzer::run(const RootNode &root,
                         expr.loc, expr.expression
                                       ? expressionEnd(*expr.expression)
                                       : expr.loc));
-                    for (const auto &param : expr.params) {
-                        declare(Symbol{param, Symbol::Kind::Parameter, 0,
-                                       expr.loc, {}, {}, {}});
+                    for (std::size_t i = 0; i < expr.params.size(); ++i) {
+                        const SourceLocation loc =
+                            i < expr.paramLocs.size() ? expr.paramLocs[i]
+                                                      : expr.identifierLoc;
+                        declare(Symbol{expr.params[i], Symbol::Kind::Parameter,
+                                       0, expr.loc, {}, {}, {}, loc});
                     }
-                    visitExpression(*expr.expression);
+                    if (expr.expression) {
+                        visitExpression(*expr.expression);
+                    }
                     popScope();
                 },
                 [this](const ListDeclaration &listDecl) {
@@ -288,6 +308,20 @@ void SemanticAnalyzer::run(const RootNode &root,
     }
 
     popScope(); // global scope
+
+    std::sort(mReferences.begin(), mReferences.end(),
+              [](const Reference &a, const Reference &b) {
+                  if (a.loc.fileId != b.loc.fileId) {
+                      return a.loc.fileId < b.loc.fileId;
+                  }
+                  if (a.loc.line != b.loc.line) {
+                      return a.loc.line < b.loc.line;
+                  }
+                  if (a.loc.colStart != b.loc.colStart) {
+                      return a.loc.colStart < b.loc.colStart;
+                  }
+                  return a.loc.colEnd < b.loc.colEnd;
+              });
 }
 
 void SemanticAnalyzer::visitBody(const Body &body) {
@@ -301,24 +335,25 @@ void SemanticAnalyzer::visitBody(const Body &body) {
 }
 
 void SemanticAnalyzer::visitExpression(const Expression &expr) {
-    if (!mValidateUses) {
-        return;
-    }
     std::visit(
         Overload{
             [this](const Value &value) {
                 if (value.kind == Value::Kind::Identifier) {
-                    expect(value.value, value.loc);
+                    expect(value.value, value.loc, ReferenceKind::Value);
                 }
             },
             [this](const CallExpression &call) {
+                const SourceLocation identifierLoc =
+                    call.identifierLoc.isValid() ? call.identifierLoc
+                                                 : call.loc;
                 if (!call.qualifier.empty()) {
                     expectQualified(call.qualifier, call.identifier,
                                     call.params.size(),
                                     FunctionInfo::Operations::EXPRESSION,
-                                    call.loc);
+                                    call.loc, identifierLoc);
                 } else {
-                    expect(call.identifier, call.loc);
+                    expect(call.identifier, identifierLoc,
+                           ReferenceKind::Call);
                 }
                 for (const auto &param : call.params) {
                     if (param) {
@@ -327,8 +362,11 @@ void SemanticAnalyzer::visitExpression(const Expression &expr) {
                 }
             },
             [this](const ListIndex &listIndex) {
-                expect(listIndex.identifier, listIndex.loc);
-                visitExpression(*listIndex.index);
+                expect(listIndex.identifier, listIndex.loc,
+                       ReferenceKind::ListIndex);
+                if (listIndex.index) {
+                    visitExpression(*listIndex.index);
+                }
             },
             [this](const BinaryOp &binOp) {
                 visitExpression(*binOp.lhs);
@@ -354,10 +392,12 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                      }
                      declare(Symbol{varDecl.identifier,
                                     Symbol::Kind::Variable, 0, varDecl.loc, {},
-                                    {}, varDecl.docs});
+                                    {}, varDecl.docs,
+                                    varDecl.identifierLoc});
                  },
                  [this](const VarAssignment &varAssign) {
-                     expect(varAssign.identifier, varAssign.loc);
+                     expect(varAssign.identifier, varAssign.loc,
+                            ReferenceKind::Assignment);
                      if (varAssign.indexExpr) {
                          visitExpression(*varAssign.indexExpr);
                      }
@@ -372,17 +412,23 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                          }
                      }
                      declare(Symbol{listDecl.identifier, Symbol::Kind::List, 0,
-                                    listDecl.loc, {}, {}, listDecl.docs});
+                                    listDecl.loc, {}, {}, listDecl.docs,
+                                    listDecl.identifierLoc});
                  },
                  [this](const DoInstruction &doInstr) {
+                      const SourceLocation identifierLoc =
+                          doInstr.identifierLoc.isValid()
+                              ? doInstr.identifierLoc
+                              : doInstr.loc;
                       if (!doInstr.qualifier.empty()) {
                           expectQualified(doInstr.qualifier,
                                           doInstr.identifier,
                                           doInstr.params.size(),
                                           FunctionInfo::Operations::INSTRUCTION,
-                                          doInstr.loc);
+                                          doInstr.loc, identifierLoc);
                       } else {
-                          expect(doInstr.identifier, doInstr.loc);
+                          expect(doInstr.identifier, identifierLoc,
+                                 ReferenceKind::Instruction);
                       }
                       for (const auto &param : doInstr.params) {
                          if (param) {
@@ -421,7 +467,7 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                      pushScope(makeRange(forLoop.loc, forLoop.body.endLoc));
                      declare(Symbol{forLoop.iterator,
                                     Symbol::Kind::Variable, 0, forLoop.loc, {},
-                                    {}, {}});
+                                    {}, {}, forLoop.iteratorLoc});
                      visitExpression(*forLoop.start);
                      visitExpression(*forLoop.end);
                      visitExpression(*forLoop.by);
@@ -457,6 +503,17 @@ bool SemanticAnalyzer::rangeContains(const SourceRange &range, int file,
 bool SemanticAnalyzer::declaredAfterCursor(const SourceLocation &loc, int line,
                                            int col) {
     return loc.line > line || (loc.line == line && loc.colStart > col);
+}
+
+bool SemanticAnalyzer::tokenContains(const SourceLocation &loc, int file,
+                                     int line, int col) {
+    if (loc.fileId != file || loc.line != line || loc.colStart < 0) {
+        return false;
+    }
+    if (loc.colEnd > loc.colStart) {
+        return col >= loc.colStart && col < loc.colEnd;
+    }
+    return col == loc.colStart;
 }
 
 int SemanticAnalyzer::scopeDepth(int index) const {
@@ -516,6 +573,16 @@ SemanticAnalyzer::symbolsAtPosition(int file, int line, int col) const {
     return result;
 }
 
+std::optional<Reference>
+SemanticAnalyzer::resolveAtPosition(int file, int line, int col) const {
+    for (const auto &reference : mReferences) {
+        if (tokenContains(reference.loc, file, line, col)) {
+            return reference;
+        }
+    }
+    return std::nullopt;
+}
+
 void SemanticAnalyzer::pushScope(const SourceRange &range) {
     Scope scope;
     scope.parent = mCurrentScope;
@@ -532,46 +599,104 @@ void SemanticAnalyzer::popScope() {
 }
 
 std::optional<Symbol> SemanticAnalyzer::lookup(const std::string &name) const {
+    auto resolved = resolveName(name);
+    if (!resolved) {
+        return std::nullopt;
+    }
+    return resolved->second;
+}
+
+std::optional<std::pair<int, Symbol>>
+SemanticAnalyzer::resolveName(const std::string &name) const {
     int scopeIndex = mCurrentScope;
     while (scopeIndex >= 0) {
         const auto &scope = mScopes[static_cast<std::size_t>(scopeIndex)];
         auto found = scope.symbols.find(name);
         if (found != scope.symbols.end()) {
-            return found->second;
+            return std::make_pair(scopeIndex, found->second);
         }
         scopeIndex = scope.parent;
     }
     return std::nullopt;
 }
 
-bool SemanticAnalyzer::expect(const std::string &name,
-                              const SourceLocation &source) {
-    if (!mValidateUses) {
-        return true;
+std::optional<Symbol>
+SemanticAnalyzer::recordUse(const std::string &name, const SourceLocation &loc,
+                            ReferenceKind kind) {
+    Reference reference;
+    reference.name = name;
+    reference.loc = loc;
+    reference.kind = kind;
+    auto resolved = resolveName(name);
+    if (resolved) {
+        reference.scopeIndex = resolved->first;
+        reference.symbol = resolved->second;
+        mReferences.push_back(std::move(reference));
+        return resolved->second;
     }
-    if (auto symbol = lookup(name); !symbol.has_value()) {
+    mReferences.push_back(std::move(reference));
+    return std::nullopt;
+}
+
+void SemanticAnalyzer::recordQualifiedUse(
+    const std::string &qualifier, const std::string &identifier,
+    const SourceLocation &loc, ReferenceKind kind,
+    std::optional<FunctionInfo> function) {
+    Reference reference;
+    reference.name = identifier;
+    reference.qualifier = qualifier;
+    reference.loc = loc;
+    reference.kind = kind;
+    reference.stdlib = std::move(function);
+    mReferences.push_back(std::move(reference));
+}
+
+void SemanticAnalyzer::recordDeclaration(int scopeIndex,
+                                         const Symbol &symbol) {
+    Reference reference;
+    reference.name = symbol.name;
+    reference.loc = symbol.nameLoc.isValid() ? symbol.nameLoc
+                                             : symbol.declaredAt;
+    reference.kind = ReferenceKind::Declaration;
+    reference.scopeIndex = scopeIndex;
+    reference.symbol = symbol;
+    mReferences.push_back(std::move(reference));
+}
+
+bool SemanticAnalyzer::expect(const std::string &name,
+                              const SourceLocation &source,
+                              ReferenceKind kind) {
+    auto symbol = recordUse(name, source, kind);
+    if (mValidateUses && !symbol.has_value()) {
         mDiagnostics.emplace_back(std::format("'{}' is not defined", name),
                                   source);
-        return false;
     }
-    return true;
+    return symbol.has_value();
 }
 
 bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
                                        const std::string &identifier,
                                        std::size_t argCount,
                                        FunctionInfo::Operations op,
-                                       const SourceLocation &source) {
+                                       const SourceLocation &source,
+                                       const SourceLocation &identifierLoc) {
+    auto func = JunoSTL::find(qualifier, identifier, op);
+    const SourceLocation loc =
+        identifierLoc.isValid() ? identifierLoc : source;
+    recordQualifiedUse(
+        qualifier, identifier, loc,
+        op == FunctionInfo::Operations::INSTRUCTION ? ReferenceKind::Instruction
+                                                    : ReferenceKind::Call,
+        func);
     if (!mValidateUses) {
         return true;
     }
-    if (auto func = JunoSTL::find(qualifier, identifier, op);
-        func.has_value()) {
+    if (func.has_value()) {
         if (!func->accepts(argCount)) {
             mDiagnostics.emplace_back(
                 std::format("'{}.{}' expects {}, got {}", qualifier, identifier,
                             func->describeArities(), argCount),
-                source);
+                loc);
             return false;
         }
         return true;
@@ -579,7 +704,7 @@ bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
     mDiagnostics.emplace_back(
         std::format("'{}.{}' is not defined in the standard library", qualifier,
                     identifier),
-        source);
+        loc);
     return false;
 }
 
@@ -590,19 +715,34 @@ bool SemanticAnalyzer::declare(Symbol symbol) {
         symbol.fileName =
             mFileNames[static_cast<std::size_t>(symbol.declaredAt.fileId)];
     }
+    const SourceLocation nameLoc =
+        symbol.nameLoc.isValid() ? symbol.nameLoc : symbol.declaredAt;
     auto &scope = mScopes[static_cast<std::size_t>(mCurrentScope)];
     auto &symbols = scope.symbols;
     if (auto existing = symbols.find(symbol.name); existing != symbols.end()) {
+        // Still record the duplicate declaration at its own identifier so the
+        // cursor resolves there, but point it at the original symbol.
+        Reference reference;
+        reference.name = symbol.name;
+        reference.loc = nameLoc;
+        reference.kind = ReferenceKind::Declaration;
+        reference.scopeIndex = mCurrentScope;
+        reference.symbol = existing->second;
+        mReferences.push_back(std::move(reference));
         if (mValidateUses) {
             mDiagnostics.emplace_back(
                 std::format("'{}' is already declared in this scope",
                             symbol.name),
-                symbol.declaredAt);
+                nameLoc);
         }
         return false;
     }
-    symbols.emplace(symbol.name, std::move(symbol));
-    return true;
+    auto [inserted, accepted] =
+        symbols.emplace(symbol.name, std::move(symbol));
+    if (accepted) {
+        recordDeclaration(mCurrentScope, inserted->second);
+    }
+    return accepted;
 }
 
 }

@@ -21,6 +21,8 @@ export struct VarDeclaration {
     ExpressionHandle value;
     SourceLocation loc;
     std::string docs;
+    // Location of the declared name (loc points at the `var` keyword).
+    SourceLocation identifierLoc;
 };
 
 export struct VarAssignment {
@@ -36,6 +38,8 @@ export struct ListDeclaration {
     std::vector<ExpressionHandle> values;
     SourceLocation loc;
     std::string docs;
+    // Location of the declared name (loc points at the `list` keyword).
+    SourceLocation identifierLoc;
 };
 
 export struct DoInstruction {
@@ -44,6 +48,8 @@ export struct DoInstruction {
     std::vector<ExpressionHandle> params;
     bool isInline{false};
     SourceLocation loc;
+    // Location of the called identifier (loc points at `do`).
+    SourceLocation identifierLoc;
 };
 
 export struct BreakStatement {
@@ -90,6 +96,8 @@ export struct ForLoop {
     ExpressionHandle by;
     Body body;
     SourceLocation loc;
+    // Location of the iterator name (loc points at `for`).
+    SourceLocation iteratorLoc;
 };
 
 export struct Statements {

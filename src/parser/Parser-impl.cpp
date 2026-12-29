@@ -504,6 +504,7 @@ Parser::parseQualifiedInstruction(TokenList &tokens) {
     DoInstruction instr;
     instr.qualifier = ident->value;
     instr.identifier = method->value;
+    instr.identifierLoc = locationOf(*method);
     instr.params = std::move(params.value());
     instr.loc = locationOf(*ident);
     return instr;
@@ -547,7 +548,7 @@ std::optional<ReceiveSocketNode> Parser::parseReceiveSocket(TokenList &tokens) {
     node.port = portToken->value;
 
     // Parameters (resolve through Vizzy's `data` list like events)
-    auto params = parseParam(tokens);
+    auto params = parseParam(tokens, &node.paramLocs);
     if (!params) {
         recoverTo(TokenType::OP_SEMICOLON);
         return std::nullopt;

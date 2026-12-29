@@ -30,6 +30,7 @@ Parser::parseDoInstruction(TokenList &tokens) {
     instr.isInline = isInline;
 
     instr.identifier = ident->value;
+    instr.identifierLoc = locationOf(*ident);
 
     // Check for qualified identifier: identifier.identifier
     if (!mTokens->empty() && mTokens->current().type == TokenType::OP_DOT) {
@@ -41,6 +42,7 @@ Parser::parseDoInstruction(TokenList &tokens) {
         }
         instr.qualifier = instr.identifier;
         instr.identifier = methodName->value;
+        instr.identifierLoc = locationOf(*methodName);
     }
 
     auto params = parseParamExpr(tokens);

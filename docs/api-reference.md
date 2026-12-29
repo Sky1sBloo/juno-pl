@@ -299,9 +299,35 @@ Performs name resolution and arity checking over the AST.
 | Function | Description |
 |----------|-------------|
 | `std::vector<Diagnostic> analyze(const RootNode &root)` | Runs both passes over the program. Pass 1 hoists all top-level symbol declarations; Pass 2 visits bodies/expressions. Returns all diagnostics found. |
+| `void collect(const RootNode &root)` | Builds the scope tree and reference table without producing diagnostics. |
+| `std::unordered_map<std::string, Symbol> symbolsAtPosition(int file, int line, int col)` | Visible symbols for completion at a position (names, not exact bindings). |
+| `const std::vector<Reference> &references()` | Every identifier occurrence from the last analysis in source order, including declarations and unresolved uses. |
+| `std::optional<Reference> resolveAtPosition(int file, int line, int col)` | Resolves the exact identifier token under the cursor to its declaration or standard-library function. |
 
 Forward references to `expr` and `instr` are supported because of the
 two-pass hoisting.
+
+`resolveAtPosition` is the editor-facing query for hover, go-to-definition,
+and diagnostics-on-usage. It matches the identifier token span itself, not
+the whole statement, so it works on declarations, shadowed names, and calls.
+A resolved `Reference` carries either a user `Symbol` (plus the declaration's
+`scopeIndex`) or a standard-library `FunctionInfo`. Unresolved uses are kept
+in `references()` with no target.
+
+### `struct Reference`
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `name` | `std::string` | Identifier/method name at the occurrence. |
+| `qualifier` | `std::string` | Qualifier for qualified stdlib calls, otherwise empty. |
+| `loc` | `SourceLocation` | Location of the identifier token (not the statement keyword). |
+| `kind` | `enum class ReferenceKind { Declaration, Value, Call, Assignment, Instruction, ListIndex }` | What kind of occurrence this is. |
+| `scopeIndex` | `int` | Scope containing the resolved user declaration, or `-1`. |
+| `symbol` | `std::optional<Symbol>` | Resolved user symbol, if any. |
+| `stdlib` | `std::optional<FunctionInfo>` | Resolved standard-library function for qualified calls. |
+| `isDeclaration()` / `isResolved()` | `bool` | Convenience checks. |
+
+Defined in `junopl.semantic.symbols`.
 
 ### `struct Diagnostic`
 | Member | Type | Description |
@@ -315,7 +341,8 @@ two-pass hoisting.
 | `name` | `std::string` | Symbol name. |
 | `kind` | `enum class Kind { VALUE, LIST }` | Variable or list. |
 | `arity` | `std::size_t` | Parameter count (for callables). |
-| `declaredAt` | `SourceLocation` | Where declared. |
+| `declaredAt` | `SourceLocation` | Location of the declaration's leading keyword. |
+| `nameLoc` | `SourceLocation` | Location of the declared identifier itself. |
 
 Defined in `junopl.semantic.symbols`.
 

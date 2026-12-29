@@ -22,7 +22,8 @@ std::optional<FunctionNode> Parser::parseFunction(TokenList &tokens) {
         return std::nullopt;
     }
 
-    auto params = parseParam(tokens);
+    FunctionNode node;
+    auto params = parseParam(tokens, &node.paramLocs);
     if (!params) {
         recoverTo(TokenType::OP_SEMICOLON);
         return std::nullopt;
@@ -33,8 +34,8 @@ std::optional<FunctionNode> Parser::parseFunction(TokenList &tokens) {
         return std::nullopt;
     }
 
-    FunctionNode node;
     node.identifier = identifier->value;
+    node.identifierLoc = locationOf(*identifier);
     node.params = std::move(params.value());
     node.body = std::move(body.value());
     node.loc = locationOf(*instrToken);

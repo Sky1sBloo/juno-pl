@@ -2,6 +2,7 @@ module;
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 export module junopl.semantic;
 
@@ -65,6 +66,23 @@ export class SemanticAnalyzer {
     std::unordered_map<std::string, Symbol>
     symbolsAtPosition(int file, int line, int col) const;
 
+    /**
+    Every identifier occurrence collected by the last analyze()/collect()
+    call, in source order (declarations and uses). Unresolved uses are kept
+    with no symbol/stdlib target so diagnostics or editor features can inspect
+    them without rebuilding the scope tree.
+     */
+    const std::vector<Reference> &references() const { return mReferences; }
+
+    /**
+    Resolves the exact identifier token under (file, line, col), whether it
+    is a declaration or a use. Returns std::nullopt when the cursor is not on
+    a collected identifier. For qualified calls the returned Reference carries
+    the standard-library FunctionInfo instead of a user Symbol.
+     */
+    std::optional<Reference> resolveAtPosition(int file, int line,
+                                               int col) const;
+
   private:
     // Recursive walk
     void visitBody(const Body &body);
@@ -81,14 +99,28 @@ export class SemanticAnalyzer {
 
     // For handling diagnostics for callers
     std::optional<Symbol> lookup(const std::string &name) const;
+    std::optional<std::pair<int, Symbol>>
+    resolveName(const std::string &name) const;
+
+    // Record a use (resolved or not) and return the resolved symbol, if any.
+    std::optional<Symbol>
+    recordUse(const std::string &name, const SourceLocation &loc,
+              ReferenceKind kind);
+    void recordQualifiedUse(const std::string &qualifier,
+                            const std::string &identifier,
+                            const SourceLocation &loc, ReferenceKind kind,
+                            std::optional<FunctionInfo> function);
+    void recordDeclaration(int scopeIndex, const Symbol &symbol);
 
     // For handling diagnostics automatically
-    bool expect(const std::string &name, const SourceLocation &source);
+    bool expect(const std::string &name, const SourceLocation &source,
+                ReferenceKind kind = ReferenceKind::Value);
     // For stl functions
     bool expectQualified(const std::string &qualifier,
                          const std::string &identifier, std::size_t argCount,
                          FunctionInfo::Operations op,
-                         const SourceLocation &source);
+                         const SourceLocation &source,
+                         const SourceLocation &identifierLoc = {});
     bool declare(Symbol symbol);
 
     // Scope range helpers
@@ -114,10 +146,14 @@ export class SemanticAnalyzer {
     // Returns true when `loc` is declared after the cursor position.
     static bool declaredAfterCursor(const SourceLocation &loc, int line,
                                     int col);
+    // Returns true when the cursor is on the identifier token `loc`.
+    static bool tokenContains(const SourceLocation &loc, int file, int line,
+                              int col);
     // Returns the nesting depth of the scope at `index`.
     int scopeDepth(int index) const;
 
     std::vector<Scope> mScopes;
+    std::vector<Reference> mReferences;
     int mCurrentScope{-1};
     std::vector<Diagnostic> mDiagnostics;
     std::vector<std::string> mFileNames;

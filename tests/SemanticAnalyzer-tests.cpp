@@ -491,3 +491,167 @@ on start() {
     auto lexOutput = lexer.tokenize(fileHandler);
     REQUIRE(lexOutput.errors.empty());
 }
+
+TEST_CASE("Semantic - resolve exact identifier and collected references") {
+    std::string source = "program test;\n"
+                         "var global = 1;\n"
+                         "instr foo(param) {\n"
+                         "    var local = param;\n"
+                         "    var x = 1;\n"
+                         "    if (true) {\n"
+                         "        var x = 2;\n"
+                         "        x = x + local;\n"
+                         "    }\n"
+                         "    var y = x;\n"
+                         "    do Game.delay(y);\n"
+                         "    do foo(global);\n"
+                         "}\n"
+                         "on start(flag) {\n"
+                         "    var z = flag;\n"
+                         "    var missing = nope;\n"
+                         "}\n";
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 9);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 9);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    auto diagnostics = analyzer.analyze(*parseOutput.root);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics[0].message == "'nope' is not defined");
+
+    // Declarations resolve to themselves.
+    auto globalDecl = analyzer.resolveAtPosition(9, 1, 4);
+    REQUIRE(globalDecl.has_value());
+    CHECK(globalDecl->isDeclaration());
+    CHECK(globalDecl->name == "global");
+    CHECK(globalDecl->scopeIndex == 0);
+    REQUIRE(globalDecl->symbol.has_value());
+    CHECK(globalDecl->symbol->kind == JunoPL::Symbol::Kind::Variable);
+
+    // Uses resolve to the same declaration as the declaration itself.
+    auto globalUse = analyzer.resolveAtPosition(9, 11, 12);
+    REQUIRE(globalUse.has_value());
+    CHECK_FALSE(globalUse->isDeclaration());
+    CHECK(globalUse->name == "global");
+    CHECK(globalUse->kind == JunoPL::ReferenceKind::Value);
+    CHECK(globalUse->scopeIndex == globalDecl->scopeIndex);
+
+    // Parameters resolve at both declaration and use sites.
+    auto paramDecl = analyzer.resolveAtPosition(9, 2, 10);
+    REQUIRE(paramDecl.has_value());
+    CHECK(paramDecl->isDeclaration());
+    CHECK(paramDecl->symbol.has_value());
+    CHECK(paramDecl->symbol->kind == JunoPL::Symbol::Kind::Parameter);
+    auto paramUse = analyzer.resolveAtPosition(9, 3, 18);
+    REQUIRE(paramUse.has_value());
+    CHECK(paramUse->scopeIndex == paramDecl->scopeIndex);
+    CHECK(paramUse->kind == JunoPL::ReferenceKind::Value);
+
+    // Shadowed names resolve to the declaration visible at each use.
+    auto outerXDecl = analyzer.resolveAtPosition(9, 4, 8);
+    auto innerXDecl = analyzer.resolveAtPosition(9, 6, 12);
+    REQUIRE(outerXDecl.has_value());
+    REQUIRE(innerXDecl.has_value());
+    CHECK(outerXDecl->isDeclaration());
+    CHECK(innerXDecl->isDeclaration());
+    CHECK(innerXDecl->scopeIndex != outerXDecl->scopeIndex);
+
+    auto innerXAssign = analyzer.resolveAtPosition(9, 7, 8);
+    auto innerXUse = analyzer.resolveAtPosition(9, 7, 12);
+    auto outerXUse = analyzer.resolveAtPosition(9, 9, 12);
+    REQUIRE(innerXAssign.has_value());
+    REQUIRE(innerXUse.has_value());
+    REQUIRE(outerXUse.has_value());
+    CHECK(innerXAssign->kind == JunoPL::ReferenceKind::Assignment);
+    CHECK(innerXAssign->scopeIndex == innerXDecl->scopeIndex);
+    CHECK(innerXUse->scopeIndex == innerXDecl->scopeIndex);
+    CHECK(outerXUse->scopeIndex == outerXDecl->scopeIndex);
+
+    // Unqualified instructions/calls resolve to user symbols.
+    auto fooDecl = analyzer.resolveAtPosition(9, 2, 6);
+    auto fooCall = analyzer.resolveAtPosition(9, 11, 8);
+    REQUIRE(fooDecl.has_value());
+    REQUIRE(fooCall.has_value());
+    CHECK(fooDecl->isDeclaration());
+    CHECK(fooCall->kind == JunoPL::ReferenceKind::Instruction);
+    CHECK(fooCall->scopeIndex == fooDecl->scopeIndex);
+    REQUIRE(fooCall->symbol.has_value());
+    CHECK(fooCall->symbol->kind == JunoPL::Symbol::Kind::Instruction);
+
+    // Qualified calls resolve to the standard library at the method name.
+    auto delay = analyzer.resolveAtPosition(9, 10, 13);
+    REQUIRE(delay.has_value());
+    CHECK(delay->name == "delay");
+    CHECK(delay->qualifier == "Game");
+    CHECK(delay->kind == JunoPL::ReferenceKind::Instruction);
+    CHECK_FALSE(delay->symbol.has_value());
+    REQUIRE(delay->stdlib.has_value());
+    CHECK(delay->stdlib->identifier == "delay");
+    CHECK(delay->isResolved());
+    CHECK_FALSE(analyzer.resolveAtPosition(9, 10, 7).has_value());
+
+    // Event parameters use their own declaration locations.
+    auto eventParamDecl = analyzer.resolveAtPosition(9, 13, 10);
+    auto eventParamUse = analyzer.resolveAtPosition(9, 14, 13);
+    REQUIRE(eventParamDecl.has_value());
+    REQUIRE(eventParamUse.has_value());
+    CHECK(eventParamDecl->isDeclaration());
+    CHECK(eventParamUse->scopeIndex == eventParamDecl->scopeIndex);
+
+    // Unresolved uses are still collected so diagnostics/linters can see them.
+    auto unresolved = analyzer.resolveAtPosition(9, 15, 19);
+    REQUIRE(unresolved.has_value());
+    CHECK(unresolved->name == "nope");
+    CHECK_FALSE(unresolved->isResolved());
+    CHECK_FALSE(unresolved->symbol.has_value());
+    CHECK_FALSE(unresolved->stdlib.has_value());
+
+    // Non-identifier positions do not resolve.
+    CHECK_FALSE(analyzer.resolveAtPosition(9, 1, 0).has_value());  // `var`
+    CHECK_FALSE(analyzer.resolveAtPosition(9, 0, 0).has_value());  // `program`
+    CHECK_FALSE(analyzer.resolveAtPosition(99, 1, 4).has_value()); // other file
+
+    // The collected table is in source order and includes both declarations
+    // and uses, resolved and unresolved.
+    const auto &references = analyzer.references();
+    CHECK(references.size() > 15);
+    for (std::size_t i = 1; i < references.size(); ++i) {
+        const auto &previous = references[i - 1].loc;
+        const auto &current = references[i].loc;
+        CHECK(previous.fileId <= current.fileId);
+        if (previous.fileId == current.fileId) {
+            CHECK(previous.line <= current.line);
+            if (previous.line == current.line) {
+                CHECK(previous.colStart <= current.colStart);
+            }
+        }
+    }
+    bool sawDeclaration = false;
+    bool sawUnresolved = false;
+    for (const auto &reference : references) {
+        sawDeclaration |= reference.isDeclaration();
+        sawUnresolved |= !reference.isResolved();
+    }
+    CHECK(sawDeclaration);
+    CHECK(sawUnresolved);
+
+    // collect() also builds references without emitting diagnostics.
+    JunoPL::SemanticAnalyzer collectOnly;
+    collectOnly.collect(*parseOutput.root);
+    auto collectedUnresolved = collectOnly.resolveAtPosition(9, 15, 19);
+    REQUIRE(collectedUnresolved.has_value());
+    CHECK(collectedUnresolved->name == "nope");
+    CHECK_FALSE(collectedUnresolved->isResolved());
+    CHECK(collectOnly.references().size() == references.size());
+
+    // reset() clears the reference table.
+    analyzer.reset();
+    CHECK(analyzer.references().empty());
+    CHECK_FALSE(analyzer.resolveAtPosition(9, 1, 4).has_value());
+}
