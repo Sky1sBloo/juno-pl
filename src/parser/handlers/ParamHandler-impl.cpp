@@ -9,7 +9,9 @@ import junopl.parser.nodes.expressions;
 import junopl.parser.nodes.statements;
 
 namespace JunoPL {
-std::optional<std::vector<std::string>> Parser::parseParam(TokenList &tokens) {
+std::optional<std::vector<std::string>>
+Parser::parseParam(TokenList &tokens,
+                   std::vector<SourceLocation> *locations) {
     mTokens = &tokens;
 
     if (!expectToken(TokenType::OP_PAR_OP)) {
@@ -26,6 +28,9 @@ std::optional<std::vector<std::string>> Parser::parseParam(TokenList &tokens) {
         }
 
         params.push_back(ident->value);
+        if (locations) {
+            locations->push_back(locationOf(*ident));
+        }
         auto currentToken = mTokens->current();
         if (currentToken.type == TokenType::OP_COMMA) {
             mTokens->advance();

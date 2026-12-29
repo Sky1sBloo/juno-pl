@@ -166,7 +166,7 @@ std::optional<ExpressionHandle> Parser::parsePrimaryExpression() {
                 auto expr = std::make_unique<JunoPL::Expression>();
                 expr->value = JunoPL::CallExpression{
                     qualifier, identifier, std::move(params),
-                    locationOf(identToken)};
+                    locationOf(identToken), locationOf(*methodName)};
                 return expr;
             }
         }
@@ -196,9 +196,9 @@ std::optional<ExpressionHandle> Parser::parsePrimaryExpression() {
                 return std::nullopt;
             }
             auto expr = std::make_unique<JunoPL::Expression>();
-            expr->value = JunoPL::CallExpression{qualifier, identifier,
-                                                 std::move(params),
-                                                 locationOf(identToken)};
+            expr->value = JunoPL::CallExpression{
+                qualifier, identifier, std::move(params),
+                locationOf(identToken), locationOf(identToken)};
             return expr;
         }
 

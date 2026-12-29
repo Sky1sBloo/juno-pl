@@ -15,6 +15,9 @@ export struct CallExpression {
     std::string identifier;
     std::vector<ExpressionHandle> params;
     SourceLocation loc;
+    // Location of the called identifier (the method name for qualified
+    // calls, where loc is the qualifier token).
+    SourceLocation identifierLoc;
 };
 
 export struct CustomExpression {
@@ -23,6 +26,8 @@ export struct CustomExpression {
     ExpressionHandle expression;
     SourceLocation loc;
     std::string docs;
+    SourceLocation identifierLoc;
+    std::vector<SourceLocation> paramLocs;
 };
 
 /**

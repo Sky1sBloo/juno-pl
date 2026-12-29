@@ -27,6 +27,7 @@ std::optional<ListDeclaration> Parser::parseListDeclaration(TokenList &tokens) {
     ListDeclaration node;
     node.identifier = ident->value;
     node.loc = locationOf(*listToken);
+    node.identifierLoc = locationOf(*ident);
 
     auto next = expectToken({TokenType::OP_EQUAL, TokenType::OP_SEMICOLON});
     if (!next) {

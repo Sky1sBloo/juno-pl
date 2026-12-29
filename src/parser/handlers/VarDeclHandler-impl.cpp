@@ -26,6 +26,7 @@ std::optional<VarDeclaration> Parser::parseVarDeclaration(TokenList &tokens) {
     VarDeclaration node;
     node.identifier = ident->value;
     node.loc = locationOf(*varToken);
+    node.identifierLoc = locationOf(*ident);
     auto next =
         expectToken({TokenType::OP_EQUAL, TokenType::OP_SEMICOLON});
     if (!next) {

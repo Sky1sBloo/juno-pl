@@ -39,7 +39,9 @@ export class Parser {
     std::optional<WhileLoop> parseWhileLoop(TokenList &tokens);
     std::optional<ForLoop> parseForLoop(TokenList &tokens);
     std::optional<EmitEvent> parseEmitEvent(TokenList &tokens);
-    std::optional<std::vector<std::string>> parseParam(TokenList &tokens);
+    std::optional<std::vector<std::string>>
+    parseParam(TokenList &tokens,
+               std::vector<SourceLocation> *locations = nullptr);
     std::optional<std::vector<ExpressionHandle>>
     parseParamExpr(TokenList &tokens);
     std::optional<Body> parseBody(TokenList &tokens);

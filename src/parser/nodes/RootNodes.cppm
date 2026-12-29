@@ -20,6 +20,8 @@ export struct EventNode {
     Body body;
     SourceLocation loc;
     std::string docs;
+    SourceLocation identifierLoc;
+    std::vector<SourceLocation> paramLocs;
 };
 
 // delimeter is added on the compiler not here
@@ -28,6 +30,7 @@ export struct ReceiveSocketNode {
     std::vector<std::string> params;
     Body body;
     SourceLocation loc;
+    std::vector<SourceLocation> paramLocs;
 };
 
 export struct FunctionNode {
@@ -36,6 +39,8 @@ export struct FunctionNode {
     Body body;
     SourceLocation loc;
     std::string docs;
+    SourceLocation identifierLoc;
+    std::vector<SourceLocation> paramLocs;
 };
 
 using RootNodes =

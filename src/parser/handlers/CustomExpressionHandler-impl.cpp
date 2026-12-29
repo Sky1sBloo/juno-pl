@@ -24,7 +24,8 @@ Parser::parseCustomExpression(TokenList &tokens) {
         return std::nullopt;
     }
 
-    auto params = parseParam(tokens);
+    CustomExpression exprNode;
+    auto params = parseParam(tokens, &exprNode.paramLocs);
     if (!params) {
         recoverTo(TokenType::OP_SEMICOLON);
         return std::nullopt;
@@ -41,8 +42,8 @@ Parser::parseCustomExpression(TokenList &tokens) {
         return std::nullopt;
     }
 
-    CustomExpression exprNode;
     exprNode.identifier = ident->value;
+    exprNode.identifierLoc = locationOf(*ident);
     exprNode.params = std::move(params.value());
     exprNode.expression = std::move(expression.value());
     exprNode.loc = locationOf(*exprToken);
