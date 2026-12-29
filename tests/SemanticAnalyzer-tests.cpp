@@ -721,3 +721,175 @@ TEST_CASE("Semantic - resolve exact identifier and collected references") {
     CHECK(analyzer.references().empty());
     CHECK_FALSE(analyzer.resolveAtPosition(9, 1, 4).has_value());
 }
+
+TEST_CASE("Semantic - user callable kind and arity checks") {
+    CHECK(analyze(R"(
+program test;
+instr add(a, b) {
+    var sum = a + b;
+}
+expr twice(x) x + x;
+on start() {
+    do add(1, 2);
+    var n = twice(3) + twice(4);
+    do Game.display(n);
+}
+)").empty());
+
+    auto tooFewInstruction =
+        analyze("program test; instr add(a, b) { } on start() { do add(1); }");
+    REQUIRE(tooFewInstruction.size() == 1);
+    CHECK(tooFewInstruction[0].message ==
+          "'add' expects 2 arguments, got 1");
+
+    auto tooManyInstruction =
+        analyze("program test; instr add(a) { } on start() { do add(1, 2); }");
+    REQUIRE(tooManyInstruction.size() == 1);
+    CHECK(tooManyInstruction[0].message ==
+          "'add' expects 1 argument, got 2");
+
+    auto wrongExpressionArity = analyze(
+        "program test; expr twice(x, y) x + y; "
+        "on start() { var n = twice(1); }");
+    REQUIRE(wrongExpressionArity.size() == 1);
+    CHECK(wrongExpressionArity[0].message ==
+          "'twice' expects 2 arguments, got 1");
+
+    auto wrongExpressionArityTooMany = analyze(
+        "program test; expr twice(x) x + x; "
+        "on start() { var n = twice(1, 2); }");
+    REQUIRE(wrongExpressionArityTooMany.size() == 1);
+    CHECK(wrongExpressionArityTooMany[0].message ==
+          "'twice' expects 1 argument, got 2");
+
+    auto variableAsInstruction =
+        analyze("program test; var x = 1; on start() { do x(); }");
+    REQUIRE(variableAsInstruction.size() == 1);
+    CHECK(variableAsInstruction[0].message == "'x' is not an instruction");
+
+    auto expressionAsInstruction =
+        analyze("program test; expr value() 1; on start() { do value(); }");
+    REQUIRE(expressionAsInstruction.size() == 1);
+    CHECK(expressionAsInstruction[0].message ==
+          "'value' is not an instruction");
+
+    auto variableAsExpression =
+        analyze("program test; var x = 1; on start() { var y = x(); }");
+    REQUIRE(variableAsExpression.size() == 1);
+    CHECK(variableAsExpression[0].message == "'x' is not an expression");
+
+    auto instructionAsExpression =
+        analyze("program test; instr act() { } "
+                "on start() { var y = act(); }");
+    REQUIRE(instructionAsExpression.size() == 1);
+    CHECK(instructionAsExpression[0].message ==
+          "'act' is not an expression");
+
+    auto undefinedInstruction =
+        analyze("program test; on start() { do missing(); }");
+    REQUIRE(undefinedInstruction.size() == 1);
+    CHECK(undefinedInstruction[0].message == "'missing' is not defined");
+
+    auto undefinedExpression =
+        analyze("program test; on start() { var y = missing(); }");
+    REQUIRE(undefinedExpression.size() == 1);
+    CHECK(undefinedExpression[0].message == "'missing' is not defined");
+}
+
+TEST_CASE("Semantic - list index requires a list") {
+    CHECK(analyze("program test; list nums = [1]; "
+                  "on start() { var y = nums[0]; nums[0] = 2; }")
+              .empty());
+
+    auto nonListRead =
+        analyze("program test; var x = 1; on start() { var y = x[0]; }");
+    REQUIRE(nonListRead.size() == 1);
+    CHECK(nonListRead[0].message == "'x' is not a list");
+
+    auto nonListWrite =
+        analyze("program test; on start() { var x = 1; x[0] = 2; }");
+    REQUIRE(nonListWrite.size() == 1);
+    CHECK(nonListWrite[0].message == "'x' is not a list");
+}
+
+TEST_CASE("Semantic - break only inside loops") {
+    CHECK(analyze("program test; on start() { "
+                  "while true { break; } "
+                  "repeat 2 { break; } "
+                  "for i from 0 to 3 by 1 { break; } }")
+              .empty());
+
+    auto outside = analyze("program test; on start() { break; }");
+    REQUIRE(outside.size() == 1);
+    CHECK(outside[0].message == "'break' is only allowed inside a loop");
+
+    auto insideConditional =
+        analyze("program test; on start() { if (true) { break; } }");
+    REQUIRE(insideConditional.size() == 1);
+    CHECK(insideConditional[0].message ==
+          "'break' is only allowed inside a loop");
+
+    auto afterLoop = analyze(
+        "program test; on start() { while true { break; } break; }");
+    REQUIRE(afterLoop.size() == 1);
+    CHECK(afterLoop[0].message == "'break' is only allowed inside a loop");
+
+    auto insideFunction =
+        analyze("program test; instr stop() { break; }");
+    REQUIRE(insideFunction.size() == 1);
+    CHECK(insideFunction[0].message ==
+          "'break' is only allowed inside a loop");
+}
+
+TEST_CASE("Semantic - custom expression and receive parameter locations") {
+    std::string source = "program test;\n"
+                         "expr twice(value) value + value;\n"
+                         "receive 10809(port, msg) {\n"
+                         "    var first = port;\n"
+                         "    var second = msg;\n"
+                         "}\n";
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 12);
+    REQUIRE(lexOutput.errors.empty());
+
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 12);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    REQUIRE(analyzer.analyze(*parseOutput.root).empty());
+
+    auto exprParamDecl = analyzer.resolveAtPosition(12, 1, 11);
+    auto exprParamUse = analyzer.resolveAtPosition(12, 1, 18);
+    REQUIRE(exprParamDecl.has_value());
+    REQUIRE(exprParamUse.has_value());
+    CHECK(exprParamDecl->isDeclaration());
+    CHECK(exprParamDecl->name == "value");
+    CHECK(exprParamDecl->symbol.has_value());
+    CHECK(exprParamDecl->symbol->kind ==
+          JunoPL::Symbol::Kind::Parameter);
+    CHECK(exprParamUse->scopeIndex == exprParamDecl->scopeIndex);
+
+    auto receivePortDecl = analyzer.resolveAtPosition(12, 2, 14);
+    auto receiveMsgDecl = analyzer.resolveAtPosition(12, 2, 20);
+    auto receivePortUse = analyzer.resolveAtPosition(12, 3, 16);
+    auto receiveMsgUse = analyzer.resolveAtPosition(12, 4, 17);
+    REQUIRE(receivePortDecl.has_value());
+    REQUIRE(receiveMsgDecl.has_value());
+    REQUIRE(receivePortUse.has_value());
+    REQUIRE(receiveMsgUse.has_value());
+    CHECK(receivePortDecl->isDeclaration());
+    CHECK(receiveMsgDecl->isDeclaration());
+    CHECK(receivePortDecl->name == "port");
+    CHECK(receiveMsgDecl->name == "msg");
+    CHECK(receivePortDecl->symbol.has_value());
+    CHECK(receiveMsgDecl->symbol.has_value());
+    CHECK(receivePortDecl->symbol->kind ==
+          JunoPL::Symbol::Kind::Parameter);
+    CHECK(receiveMsgDecl->symbol->kind ==
+          JunoPL::Symbol::Kind::Parameter);
+    CHECK(receivePortUse->scopeIndex == receivePortDecl->scopeIndex);
+    CHECK(receiveMsgUse->scopeIndex == receiveMsgDecl->scopeIndex);
+}

@@ -136,6 +136,11 @@ export class Compiler {
      * name for top-level variables. */
     std::string resolveVariableName(const std::string &name);
 
+    /** True when `name` refers to Vizzy's built-in local `data` list in the
+     * current handler rather than a user declaration or parameter. */
+    bool isBuiltinDataReference(const std::string &name,
+                                const std::string &resolved) const;
+
     /** Key/value table built by getVariables. */
     std::map<std::string, std::string> mVariables;
     /** Emitted names in declaration order, so <Variables> lists them the way
@@ -157,6 +162,9 @@ export class Compiler {
     referenced as they are instead of being declared.
      */
     std::map<std::string, int> mHandlerParams;
+    /** True while emitting an event/receive handler whose scope exposes
+     * Vizzy's built-in local `data` list. */
+    bool mHandlerHasDataList{false};
     /** Canvas Y of the thread being laid out, -20 for the first one. */
     int mThreadY = -20;
 

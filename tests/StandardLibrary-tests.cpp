@@ -433,3 +433,70 @@ TEST_CASE("STL - signatures and metadata") {
                                       Operations::INSTRUCTION, 2)
                     .has_value());
 }
+
+TEST_CASE("STL - config-aware Socket filtering") {
+    CHECK(JunoSTL::isQualifierAvailable(Qualifiers::SOCKET, false) == false);
+    CHECK(JunoSTL::isQualifierAvailable(Qualifiers::SOCKET, true));
+    CHECK(JunoSTL::isQualifierAvailable(Qualifiers::GAME, false));
+    CHECK(JunoSTL::isQualifierAvailable("Socket", false) == false);
+    CHECK(JunoSTL::isQualifierAvailable("Socket", true));
+    CHECK(JunoSTL::isQualifierAvailable("Game", false));
+    CHECK_FALSE(JunoSTL::isQualifierAvailable("Unknown", true));
+
+    const auto disabledQualifiers = JunoSTL::qualifiers(false);
+    CHECK(std::find(disabledQualifiers.begin(), disabledQualifiers.end(),
+                    Qualifiers::SOCKET) == disabledQualifiers.end());
+    CHECK(std::find(disabledQualifiers.begin(), disabledQualifiers.end(),
+                    Qualifiers::GAME) != disabledQualifiers.end());
+    const auto enabledQualifiers = JunoSTL::qualifiers(true);
+    CHECK(std::find(enabledQualifiers.begin(), enabledQualifiers.end(),
+                    Qualifiers::SOCKET) != enabledQualifiers.end());
+
+    CHECK_FALSE(JunoSTL::find(Qualifiers::SOCKET, "start", false).has_value());
+    CHECK_FALSE(JunoSTL::find("Socket", "start", false).has_value());
+    CHECK_FALSE(
+        JunoSTL::find(Qualifiers::SOCKET, "start", Operations::INSTRUCTION,
+                      false)
+            .has_value());
+    CHECK_FALSE(
+        JunoSTL::find("Socket", "start", Operations::INSTRUCTION, false)
+            .has_value());
+    CHECK(JunoSTL::find(Qualifiers::SOCKET, "start", true).has_value());
+    CHECK(JunoSTL::find("Socket", "start", true).has_value());
+    CHECK(JunoSTL::find(Qualifiers::SOCKET, "start",
+                        Operations::INSTRUCTION, true)
+              .has_value());
+    CHECK(JunoSTL::find("Socket", "start", Operations::INSTRUCTION, true)
+              .has_value());
+    CHECK(JunoSTL::find(Qualifiers::GAME, "delay", Operations::INSTRUCTION,
+                        false)
+              .has_value());
+
+    CHECK(JunoSTL::functions(Qualifiers::SOCKET, Operations::INSTRUCTION,
+                             false)
+              .empty());
+    CHECK(JunoSTL::functions(Qualifiers::SOCKET, false).empty());
+    CHECK_FALSE(JunoSTL::functions(Qualifiers::SOCKET,
+                                   Operations::INSTRUCTION, true)
+                    .empty());
+    CHECK_FALSE(JunoSTL::functions(Qualifiers::SOCKET, true).empty());
+    CHECK_FALSE(JunoSTL::functions(Qualifiers::GAME,
+                                   Operations::INSTRUCTION, false)
+                    .empty());
+
+    CHECK_FALSE(JunoSTL::signatureFor(Qualifiers::SOCKET, "start",
+                                      Operations::INSTRUCTION, 2, false)
+                    .has_value());
+    CHECK_FALSE(JunoSTL::signatureFor("Socket", "start",
+                                      Operations::INSTRUCTION, 2, false)
+                    .has_value());
+    CHECK(JunoSTL::signatureFor(Qualifiers::SOCKET, "start",
+                                Operations::INSTRUCTION, 2, true)
+              .has_value());
+    CHECK(JunoSTL::signatureFor("Socket", "start", Operations::INSTRUCTION, 2,
+                                true)
+              .has_value());
+    CHECK(JunoSTL::signatureFor(Qualifiers::GAME, "delay",
+                                Operations::INSTRUCTION, 1, false)
+              .has_value());
+}

@@ -59,7 +59,11 @@ void Compiler::emitDoInstruction(const DoInstruction &instr,
         const FunctionNode &func = *it->second;
 
         auto saved = mInlineSubstitutions;
+        const bool savedHasDataList = mHandlerHasDataList;
         mInlineSubstitutions.clear();
+        // The inlined body belongs to the instruction's own scope, not the
+        // enclosing event's built-in `data` list.
+        mHandlerHasDataList = false;
         for (std::size_t i = 0;
              i < func.params.size() && i < instr.params.size();
              ++i) {
@@ -67,6 +71,7 @@ void Compiler::emitDoInstruction(const DoInstruction &instr,
                                          instr.params[i].get());
         }
         emitBody(func.body, parent, nextId);
+        mHandlerHasDataList = savedHasDataList;
         mInlineSubstitutions = std::move(saved);
         return;
     }
