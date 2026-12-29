@@ -41,6 +41,9 @@ export class JunoSTL {
     /** Returns every known qualifier for qualifier completion. */
     static std::vector<FunctionInfo::Qualifiers> qualifiers();
 
+    /** True when the qualifier's functions require socketsMod in config. */
+    static bool requiresSocketsMod(FunctionInfo::Qualifiers qualifier);
+
     /**
     To find registered definition in the standard library by enum qualifier.
     Returns the first registered function for the name (instruction or

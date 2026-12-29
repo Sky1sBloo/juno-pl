@@ -59,10 +59,40 @@ export struct EmitTargetInfo {
     std::string_view docs;
 };
 
+export enum class Qualifier {
+    COMMON,
+    MATH,
+    STRINGS,
+    INPUT,
+    LISTS,
+    VECTOR,
+    GAME,
+    CRAFT,
+    PART,
+    CAMERA,
+    NAV,
+    ALTITUDE,
+    VELOCITY,
+    ORBIT,
+    PLANET,
+    ATMOSPHERE,
+    FUEL,
+    TIME,
+    PERFORMANCE,
+    TERRAIN,
+    LISTOP,
+    RAYCAST,
+    TARGET,
+    MISC,
+    SOCKET
+};
+
 export struct QualifierInfo {
+    Qualifier id;
     std::string_view name;
-    bool requireSocketsMod = false;
     std::string_view docs;
+    bool requiresSocketsMod = false;
+    bool isAlias = false;
 };
 
 export std::span<const KeywordInfo> keywords();

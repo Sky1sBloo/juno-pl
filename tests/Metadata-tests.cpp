@@ -20,3 +20,10 @@ TEST_CASE("Metadata - inferToken resolves metadata keywords") {
               JunoPL::getKeyword(std::string(keyword.text)).value());
     }
 }
+
+TEST_CASE("Metadata - only Socket requires socketsMod") {
+    for (const auto &qualifier : JunoPL::qualifiers()) {
+        CHECK(qualifier.requiresSocketsMod ==
+              (qualifier.id == JunoPL::Qualifier::SOCKET));
+    }
+}

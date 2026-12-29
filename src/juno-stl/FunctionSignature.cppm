@@ -3,6 +3,7 @@ module;
 #include <string>
 #include <vector>
 export module junopl.stl.functionsignature;
+export import junopl.metadata;
 
 namespace JunoPL {
 export struct ParameterInfo {
@@ -20,36 +21,7 @@ export struct Signature {
 };
 
 export struct FunctionInfo {
-    enum class Qualifiers {
-        COMMON, // No qualifier
-        // General utilities
-        MATH,
-        STRINGS,
-        INPUT,
-        LISTS,
-        VECTOR,
-        // Game information
-        GAME,
-        CRAFT,
-        PART,
-        CAMERA,
-        // Flight and navigation
-        NAV,
-        ALTITUDE,
-        VELOCITY,
-        ORBIT,
-        PLANET,
-        ATMOSPHERE,
-        FUEL,
-        TIME,
-        PERFORMANCE,
-        TERRAIN,
-        LISTOP,
-        RAYCAST,
-        TARGET,
-        MISC,
-        SOCKET
-    };
+    using Qualifiers = Qualifier;
     enum class Operations { INSTRUCTION, EXPRESSION };
 
     Qualifiers qualifier;
