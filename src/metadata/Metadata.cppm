@@ -9,7 +9,39 @@ Language metadata, keywords, categories, are stored here
  */
 namespace JunoPL {
 export enum class KeywordCategory { TOP_LEVEL, STATEMENT, EXPRESSION };
+export enum class Keyword {
+    PROGRAM,
+    IMPORT,
+    AND,
+    OR,
+    NOT,
+    IF,
+    ELIF,
+    ELSE,
+    FOR,
+    FROM,
+    TO,
+    BY,
+    REPEAT,
+    WHILE,
+    BREAK,
+    INSTR,
+    DO,
+    EXPR,
+    ON,
+    EMIT,
+    CRAFT,
+    NEARBY,
+    SCRIPT,
+    VAR,
+    LIST,
+    INLINE,
+    TRUE,
+    FALSE,
+    RECEIVE
+};
 export struct KeywordInfo {
+    Keyword id;
     std::string_view text;
     KeywordCategory category;
     std::string_view docs;
