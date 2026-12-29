@@ -29,7 +29,7 @@ export struct EmitTargetInfo {
 
 export struct QualifierInfo {
     std::string_view name;
-    bool requrieSocketsMod;
+    bool requireSocketsMod = false;
     std::string_view docs;
 };
 
@@ -37,6 +37,7 @@ export std::span<const KeywordInfo> keywords();
 export std::span<const KeywordInfo> keywordsIn(KeywordCategory category);
 export std::optional<EventInfo> findEvent(std::string_view name);
 export std::span<const EventInfo> events();
+export std::span<const EmitTargetInfo> emitTargets();
 export std::span<const QualifierInfo> qualifiers();
 
 export inline constexpr std::string_view kDataName = "data";
