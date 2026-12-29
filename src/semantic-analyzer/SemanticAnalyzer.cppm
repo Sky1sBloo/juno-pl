@@ -23,6 +23,7 @@ export class SemanticAnalyzer {
     declare() and lookup() are only valid while at least that scope exists.
      */
     std::vector<Diagnostic> analyze(const RootNode &root);
+    std::vector<Diagnostic> analyze(const RootNode &root, bool socketsMod);
 
     /**
     Same as analyze(root), but also associates each file id with its file name
@@ -30,6 +31,9 @@ export class SemanticAnalyzer {
      */
     std::vector<Diagnostic>
     analyze(const RootNode &root, const std::vector<SourceFile> &files);
+    std::vector<Diagnostic>
+    analyze(const RootNode &root, const std::vector<SourceFile> &files,
+            bool socketsMod);
 
     /**
     Clears all collected state so the analyzer can be reused for a fresh
@@ -42,7 +46,10 @@ export class SemanticAnalyzer {
     diagnostics. Use this for completion/hover/signature queries.
      */
     void collect(const RootNode &root);
+    void collect(const RootNode &root, bool socketsMod);
     void collect(const RootNode &root, const std::vector<SourceFile> &files);
+    void collect(const RootNode &root, const std::vector<SourceFile> &files,
+                 bool socketsMod);
 
     /**
     Rebuilds the scope tree and runs the use-validation checks, returning all
@@ -50,8 +57,18 @@ export class SemanticAnalyzer {
     are requested separately.
      */
     std::vector<Diagnostic> validate(const RootNode &root);
+    std::vector<Diagnostic> validate(const RootNode &root, bool socketsMod);
     std::vector<Diagnostic>
     validate(const RootNode &root, const std::vector<SourceFile> &files);
+    std::vector<Diagnostic>
+    validate(const RootNode &root, const std::vector<SourceFile> &files,
+             bool socketsMod);
+
+    /**
+    True when the qualifier can be used with the socketsMod setting from the
+    last analysis run. Used by completion to hide Socket.* when disabled.
+     */
+    bool isQualifierAvailable(const std::string &qualifier) const;
 
     /** The flattened scope tree collected by the last analyze() call. */
     const std::vector<Scope> &scopes() const { return mScopes; }
@@ -91,7 +108,13 @@ export class SemanticAnalyzer {
 
     // Shared traversal; validates uses and emits diagnostics when requested.
     void run(const RootNode &root, const std::vector<SourceFile> &files,
-             bool validateUses);
+             bool validateUses, bool socketsMod);
+
+    // Adds a built-in symbol to the current scope without a declaration
+    // reference, since it has no identifier token in the source.
+    void declareBuiltinList(const std::string &name,
+                            const SourceLocation &declaredAt,
+                            const std::string &docs);
 
     // Scope tree
     void pushScope(const SourceRange &range);
@@ -159,5 +182,6 @@ export class SemanticAnalyzer {
     std::vector<std::string> mFileNames;
     int mLoopDepth{0};
     bool mValidateUses{false};
+    bool mSocketsMod{false};
 };
 }

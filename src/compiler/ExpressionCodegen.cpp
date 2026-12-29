@@ -7,6 +7,7 @@ module;
 #include <vector>
 #include "CodegenSupport.hpp"
 module junopl.compiler;
+import junopl.metadata;
 import junopl.parser.nodes;
 import junopl.parser.nodes.expressions;
 import junopl.parser.nodes.statements;
@@ -251,7 +252,7 @@ void Compiler::emitValue(const Value &v, pugi::xml_node parent) {
             ref.append_attribute("list") = "false";
             ref.append_attribute("local") = "true";
             ref.append_attribute("variableName") =
-                "data";
+                std::string(kDataName).c_str();
             auto index =
                 get.append_child("Constant");
             index.append_attribute("number") =

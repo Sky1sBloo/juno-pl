@@ -121,6 +121,28 @@ TEST_CASE("Config - outputFile is read as written") {
     CHECK(config->outputFile == "custom.xml");
 }
 
+TEST_CASE("Config - socketsMod defaults to false and is read from config") {
+    TempTree tree;
+    tree.write("config.json", R"({"outputDir": "build/xml"})");
+    auto defaults = JunoPL::loadConfig(tree.root());
+    REQUIRE(defaults.has_value());
+    CHECK_FALSE(defaults->socketsMod);
+
+    tree.write("config.json",
+               R"({"outputDir": "build/xml", "socketsMod": true})");
+    auto enabled = JunoPL::loadConfig(tree.root());
+    REQUIRE(enabled.has_value());
+    CHECK(enabled->socketsMod);
+}
+
+TEST_CASE("Config - socketsMod must be a boolean") {
+    TempTree tree;
+    tree.write("config.json", R"({"outputDir": "build/xml", "socketsMod": 1})");
+    auto config = JunoPL::loadConfig(tree.root());
+    REQUIRE(!config.has_value());
+    CHECK(config.error().find("socketsMod") != std::string::npos);
+}
+
 TEST_CASE("Config - outputFile must be a string") {
     TempTree tree;
     tree.write("config.json",

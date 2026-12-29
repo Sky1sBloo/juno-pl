@@ -9,6 +9,7 @@ module;
 #include <variant>
 #include <vector>
 module junopl.semantic;
+import junopl.metadata;
 
 /**
 For visitors
@@ -144,41 +145,79 @@ void SemanticAnalyzer::reset() {
     mDiagnostics.clear();
     mFileNames.clear();
     mValidateUses = false;
+    mSocketsMod = false;
 }
 
 std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root) {
-    return validate(root);
+    return analyze(root, false);
+}
+
+std::vector<Diagnostic> SemanticAnalyzer::analyze(const RootNode &root,
+                                                  bool socketsMod) {
+    return validate(root, socketsMod);
 }
 
 std::vector<Diagnostic>
 SemanticAnalyzer::analyze(const RootNode &root,
                           const std::vector<SourceFile> &files) {
-    return validate(root, files);
+    return analyze(root, files, false);
 }
 
-void SemanticAnalyzer::collect(const RootNode &root) { collect(root, {}); }
+std::vector<Diagnostic>
+SemanticAnalyzer::analyze(const RootNode &root,
+                          const std::vector<SourceFile> &files,
+                          bool socketsMod) {
+    return validate(root, files, socketsMod);
+}
+
+void SemanticAnalyzer::collect(const RootNode &root) {
+    collect(root, false);
+}
+
+void SemanticAnalyzer::collect(const RootNode &root, bool socketsMod) {
+    collect(root, {}, socketsMod);
+}
 
 void SemanticAnalyzer::collect(const RootNode &root,
                                const std::vector<SourceFile> &files) {
-    run(root, files, false);
+    collect(root, files, false);
+}
+
+void SemanticAnalyzer::collect(const RootNode &root,
+                               const std::vector<SourceFile> &files,
+                               bool socketsMod) {
+    run(root, files, false, socketsMod);
 }
 
 std::vector<Diagnostic> SemanticAnalyzer::validate(const RootNode &root) {
-    return validate(root, {});
+    return validate(root, false);
+}
+
+std::vector<Diagnostic> SemanticAnalyzer::validate(const RootNode &root,
+                                                   bool socketsMod) {
+    return validate(root, {}, socketsMod);
 }
 
 std::vector<Diagnostic>
 SemanticAnalyzer::validate(const RootNode &root,
                            const std::vector<SourceFile> &files) {
-    run(root, files, true);
+    return validate(root, files, false);
+}
+
+std::vector<Diagnostic>
+SemanticAnalyzer::validate(const RootNode &root,
+                           const std::vector<SourceFile> &files,
+                           bool socketsMod) {
+    run(root, files, true, socketsMod);
     return std::move(mDiagnostics);
 }
 
 void SemanticAnalyzer::run(const RootNode &root,
                            const std::vector<SourceFile> &files,
-                           bool validateUses) {
+                           bool validateUses, bool socketsMod) {
     reset();
     mValidateUses = validateUses;
+    mSocketsMod = socketsMod;
     mFileNames.reserve(files.size());
     for (const auto &file : files) {
         mFileNames.push_back(file.path.string());
@@ -247,6 +286,11 @@ void SemanticAnalyzer::run(const RootNode &root,
                         declare(Symbol{event.params[i], Symbol::Kind::Parameter,
                                        0, event.loc, {}, {}, {}, loc});
                     }
+                    declareBuiltinList(
+                        std::string(kDataName),
+                        event.identifierLoc.isValid() ? event.identifierLoc
+                                                      : event.loc,
+                        "Built-in list carrying custom event parameters.");
                     visitBody(event.body);
                     popScope();
                 },
@@ -259,6 +303,9 @@ void SemanticAnalyzer::run(const RootNode &root,
                         declare(Symbol{recv.params[i], Symbol::Kind::Parameter,
                                        0, recv.loc, {}, {}, {}, loc});
                     }
+                    declareBuiltinList(
+                        std::string(kDataName), recv.loc,
+                        "Built-in list carrying socket receive parameters.");
                     visitBody(recv.body);
                     popScope();
                 },
@@ -674,15 +721,26 @@ bool SemanticAnalyzer::expect(const std::string &name,
     return symbol.has_value();
 }
 
+bool SemanticAnalyzer::isQualifierAvailable(
+    const std::string &qualifier) const {
+    const auto resolved = JunoSTL::tryQualifierFromString(qualifier);
+    if (!resolved.has_value()) {
+        return false;
+    }
+    return !JunoSTL::requiresSocketsMod(*resolved) || mSocketsMod;
+}
+
 bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
                                        const std::string &identifier,
                                        std::size_t argCount,
                                        FunctionInfo::Operations op,
                                        const SourceLocation &source,
                                        const SourceLocation &identifierLoc) {
-    auto func = JunoSTL::find(qualifier, identifier, op);
     const SourceLocation loc =
         identifierLoc.isValid() ? identifierLoc : source;
+    const bool available = isQualifierAvailable(qualifier);
+    auto func = available ? JunoSTL::find(qualifier, identifier, op)
+                          : std::optional<FunctionInfo>{};
     recordQualifiedUse(
         qualifier, identifier, loc,
         op == FunctionInfo::Operations::INSTRUCTION ? ReferenceKind::Instruction
@@ -690,6 +748,13 @@ bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
         func);
     if (!mValidateUses) {
         return true;
+    }
+    if (!available) {
+        mDiagnostics.emplace_back(
+            std::format("'{}' requires socketsMod to be enabled in config.json",
+                        qualifier),
+            loc);
+        return false;
     }
     if (func.has_value()) {
         if (!func->accepts(argCount)) {
@@ -706,6 +771,20 @@ bool SemanticAnalyzer::expectQualified(const std::string &qualifier,
                     identifier),
         loc);
     return false;
+}
+
+void SemanticAnalyzer::declareBuiltinList(const std::string &name,
+                                          const SourceLocation &declaredAt,
+                                          const std::string &docs) {
+    Symbol symbol{name, Symbol::Kind::List, 0, declaredAt, {}, {}, docs, {}};
+    if (declaredAt.fileId >= 0 &&
+        static_cast<std::size_t>(declaredAt.fileId) < mFileNames.size()) {
+        symbol.fileName =
+            mFileNames[static_cast<std::size_t>(declaredAt.fileId)];
+    }
+    auto &symbols =
+        mScopes[static_cast<std::size_t>(mCurrentScope)].symbols;
+    symbols.emplace(name, std::move(symbol));
 }
 
 bool SemanticAnalyzer::declare(Symbol symbol) {

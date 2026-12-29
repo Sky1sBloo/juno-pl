@@ -1,7 +1,9 @@
 module;
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 module junopl.lexer.tokens.identifier;
 import junopl.metadata;
 
@@ -93,6 +95,16 @@ std::optional<TokenType> getKeyword(const std::string &lexeme) {
         return std::nullopt;
     }
     return keyword->second;
+}
+
+std::vector<std::string> keywordSpellings() {
+    std::vector<std::string> spellings;
+    spellings.reserve(keywordMap.size());
+    for (const auto &[text, type] : keywordMap) {
+        spellings.push_back(text);
+    }
+    std::sort(spellings.begin(), spellings.end());
+    return spellings;
 }
 
 std::optional<TokenType> getOperator(const std::string &lexeme) {

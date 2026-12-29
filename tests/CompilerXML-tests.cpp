@@ -5,6 +5,7 @@
 
 import junopl.compiler;
 import junopl.lexer;
+import junopl.metadata;
 import junopl.parser;
 import junopl.parser.nodes;
 
@@ -109,6 +110,18 @@ on start() {
     CHECK(xml.find("</LogMessage>") != std::string::npos);
     CHECK(xml.find("<DisplayMessage") == std::string::npos);
     CHECK(xml.find("<LogFlight") == std::string::npos);
+}
+
+TEST_CASE("Compiler XML - built-in event mappings match metadata") {
+    for (const auto &event : JunoPL::events()) {
+        const std::string source = "program test;\non " +
+                                   std::string(event.junoName) + "() { }";
+        const auto xml = compileSource(source);
+        CHECK(xml.find("<Event event=\"" + std::string(event.xmlEvent) + "\"") !=
+              std::string::npos);
+        CHECK(xml.find("style=\"" + std::string(event.xmlStyle) + "\"") !=
+              std::string::npos);
+    }
 }
 
 TEST_CASE("Compiler XML - event start maps to FlightStart") {

@@ -4,6 +4,7 @@
 
 import junopl.lexer;
 import junopl.lexer.tokens;
+import junopl.metadata;
 import junopl.parser;
 import junopl.parser.nodes;
 import junopl.parser.nodes.statements;
@@ -179,6 +180,45 @@ TEST_CASE("Parser Emit - to nearby") {
     const auto &event = std::get<JunoPL::EventNode>(parseOutput.root->body.at(0));
     const auto &emit = std::get<JunoPL::EmitEvent>(event.body.body.at(0)->statement);
     CHECK(emit.option == JunoPL::EmitEvent::TO_NEARBY_CRAFTS);
+}
+
+TEST_CASE("Parser Emit - accepted targets match metadata") {
+    CHECK(JunoPL::emitTargets().size() == 3);
+    for (const auto &target : JunoPL::emitTargets()) {
+        const std::string source = "program test; on start() { emit ping() to " +
+                                   std::string(target.name) + "; }";
+        JunoPL::Lexer lexer;
+        auto lexOutput = lexer.tokenize(source);
+        REQUIRE(lexOutput.errors.empty());
+        JunoPL::Parser parser;
+        auto parseOutput = parser.parse(lexOutput.tokens);
+        REQUIRE(parseOutput.errors.empty());
+        REQUIRE(parseOutput.root);
+        const auto &event =
+            std::get<JunoPL::EventNode>(parseOutput.root->body.at(0));
+        const auto &emit =
+            std::get<JunoPL::EmitEvent>(event.body.body.at(0)->statement);
+        if (target.name == "script") {
+            CHECK(emit.option == JunoPL::EmitEvent::TO_SCRIPT);
+        } else if (target.name == "craft") {
+            CHECK(emit.option == JunoPL::EmitEvent::TO_CRAFT);
+        } else if (target.name == "nearby") {
+            CHECK(emit.option == JunoPL::EmitEvent::TO_NEARBY_CRAFTS);
+        } else {
+            FAIL("Unexpected metadata emit target: " << target.name);
+        }
+    }
+}
+
+TEST_CASE("Parser Emit - unknown target is rejected") {
+    const std::string source =
+        "program test; on start() { emit ping() to unknown; }";
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source);
+    REQUIRE(lexOutput.errors.empty());
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens);
+    CHECK_FALSE(parseOutput.errors.empty());
 }
 
 TEST_CASE("Parser Emit - qualified identifier") {
