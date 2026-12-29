@@ -15,6 +15,7 @@ module;
 #include "CodegenSupport.hpp"
 module junopl.compiler;
 import junopl.filesystemsource;
+import junopl.metadata;
 import junopl.sourceprovider.error;
 import junopl.parser.nodes;
 import junopl.parser.nodes.expressions;
@@ -49,23 +50,6 @@ definitionFormat(const std::string &name,
         params.empty() ? name : name + " " + argsStr + " ";
     const std::string format = isExpression ? base + " return (0)" : base;
     return {format, callFormat};
-}
-
-std::pair<std::string, std::string> eventName(const std::string &junoEvent) {
-    if (junoEvent == "start")
-        return {"FlightStart", "flight-start"};
-    if (junoEvent == "update")
-        return {"ReceiveMessage", "receive-msg"};
-    if (junoEvent == "collision")
-        return {"PartCollision", "part-collision"};
-    if (junoEvent == "dock")
-        return {"Docked", "craft-docked"};
-    if (junoEvent == "explode")
-        return {"PartExplode", "part-explode"};
-    if (junoEvent == "enterSOI")
-        return {"ChangeSoi", "change-soi"};
-    // Any other event is a custom Vizzy ReceiveMessage broadcast
-    return {"ReceiveMessage", "receive-msg"};
 }
 
 /**
@@ -229,7 +213,15 @@ std::expected<std::string, std::string> Compiler::compileAST(const RootNode &roo
                     const bool isStart = event.identifier == "start";
                     hasStart = hasStart || isStart;
                     auto threadEl = prog.append_child("Instructions");
-                    auto [xmlEvent, xmlStyle] = eventName(event.identifier);
+                    // Any event not in the built-in catalog is a custom
+                    // Vizzy ReceiveMessage broadcast
+                    const auto eventInfo = findEvent(event.identifier);
+                    const std::string xmlEvent =
+                        eventInfo ? std::string(eventInfo->xmlEvent)
+                                  : "ReceiveMessage";
+                    const std::string xmlStyle =
+                        eventInfo ? std::string(eventInfo->xmlStyle)
+                                  : "receive-msg";
                     auto el = threadEl.append_child("Event");
                     el.append_attribute("event") = xmlEvent.c_str();
                     el.append_attribute("id") = nextId().c_str();
