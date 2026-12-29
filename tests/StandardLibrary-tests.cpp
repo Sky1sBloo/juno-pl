@@ -1,5 +1,6 @@
 #include "doctest.h"
 #include <algorithm>
+#include <ostream>
 #include <string>
 
 import junopl.stl;
