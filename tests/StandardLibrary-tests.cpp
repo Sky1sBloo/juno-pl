@@ -3,6 +3,7 @@
 #include <string>
 
 import junopl.stl;
+import junopl.metadata;
 
 using JunoPL::FunctionInfo;
 using JunoPL::JunoSTL;
@@ -311,6 +312,21 @@ TEST_CASE("STL - qualifier lookup and listing") {
     CHECK(std::find(all.begin(), all.end(), Qualifiers::GAME) != all.end());
     CHECK(std::find(all.begin(), all.end(), Qualifiers::SOCKET) != all.end());
     CHECK(std::find(all.begin(), all.end(), Qualifiers::COMMON) != all.end());
+}
+
+TEST_CASE("STL - qualifier metadata wiring") {
+    for (const auto &info : JunoPL::qualifiers()) {
+        CHECK(JunoSTL::tryQualifierFromString(std::string(info.name)) ==
+              info.id);
+        if (!info.isAlias) {
+            CHECK(JunoSTL::qualifierToString(info.id) == info.name);
+        }
+    }
+
+    CHECK(JunoSTL::requiresSocketsMod(Qualifiers::SOCKET));
+    CHECK_FALSE(JunoSTL::requiresSocketsMod(Qualifiers::GAME));
+    CHECK_FALSE(JunoSTL::requiresSocketsMod(Qualifiers::STRINGS));
+    CHECK_FALSE(JunoSTL::requiresSocketsMod(Qualifiers::COMMON));
 }
 
 TEST_CASE("STL - function listing for completion") {

@@ -6,5 +6,6 @@ target_sources(
   PRIVATE StandardLibrary.cpp
   FunctionRegistry.cpp
   FunctionSignature.cpp)
+target_link_libraries(juno-pl-stl PUBLIC juno-pl-metadata)
 target_compile_features(juno-pl-stl PUBLIC cxx_std_23)
 

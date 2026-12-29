@@ -12,6 +12,7 @@ module;
 
 module junopl.stl;
 import junopl.stl.functionsignature;
+import junopl.metadata;
 
 namespace JunoPL {
 FunctionInfo::Qualifiers
@@ -47,6 +48,18 @@ std::vector<FunctionInfo::Qualifiers> JunoSTL::qualifiers() {
         result.push_back(entry.first);
     }
     return result;
+}
+
+bool JunoSTL::requiresSocketsMod(FunctionInfo::Qualifiers qualifier) {
+    if (qualifier == FunctionInfo::Qualifiers::COMMON) {
+        return false;
+    }
+    for (const auto &info : JunoPL::qualifiers()) {
+        if (info.id == qualifier) {
+            return info.requiresSocketsMod;
+        }
+    }
+    return false;
 }
 
 std::optional<FunctionInfo> JunoSTL::find(FunctionInfo::Qualifiers q,
@@ -145,58 +158,26 @@ std::optional<Signature> JunoSTL::signatureFor(const std::string &qualifier,
 }
 
 const std::unordered_map<std::string, FunctionInfo::Qualifiers>
-    JunoSTL::kQualifierMap = {
-        {"Math", FunctionInfo::Qualifiers::MATH},
-        {"String", FunctionInfo::Qualifiers::STRINGS},
-        {"Strings", FunctionInfo::Qualifiers::STRINGS},
-        {"Input", FunctionInfo::Qualifiers::INPUT},
-        {"Lists", FunctionInfo::Qualifiers::LISTS},
-        {"ListOp", FunctionInfo::Qualifiers::LISTOP},
-        {"Vector", FunctionInfo::Qualifiers::VECTOR},
-        {"Game", FunctionInfo::Qualifiers::GAME},
-        {"Craft", FunctionInfo::Qualifiers::CRAFT},
-        {"Part", FunctionInfo::Qualifiers::PART},
-        {"Terrain", FunctionInfo::Qualifiers::TERRAIN},
-        {"Camera", FunctionInfo::Qualifiers::CAMERA},
-        {"Nav", FunctionInfo::Qualifiers::NAV},
-        {"Altitude", FunctionInfo::Qualifiers::ALTITUDE},
-        {"Velocity", FunctionInfo::Qualifiers::VELOCITY},
-        {"Orbit", FunctionInfo::Qualifiers::ORBIT},
-        {"Planet", FunctionInfo::Qualifiers::PLANET},
-        {"Atmosphere", FunctionInfo::Qualifiers::ATMOSPHERE},
-        {"Fuel", FunctionInfo::Qualifiers::FUEL},
-        {"Time", FunctionInfo::Qualifiers::TIME},
-        {"Performance", FunctionInfo::Qualifiers::PERFORMANCE},
-        {"Raycast", FunctionInfo::Qualifiers::RAYCAST},
-        {"Target", FunctionInfo::Qualifiers::TARGET},
-        {"Misc", FunctionInfo::Qualifiers::MISC},
-        {"Socket", FunctionInfo::Qualifiers::SOCKET}};
+    JunoSTL::kQualifierMap = [] {
+        std::unordered_map<std::string, FunctionInfo::Qualifiers> map;
+        const auto allQualifiers = JunoPL::qualifiers();
+        map.reserve(allQualifiers.size());
+        for (const auto &info : allQualifiers) {
+            map.emplace(std::string(info.name), info.id);
+        }
+        return map;
+    }();
 
 const std::map<FunctionInfo::Qualifiers, std::string>
-    JunoSTL::kQualifierReverseMap = {
-        {FunctionInfo::Qualifiers::COMMON, "Common"},
-        {FunctionInfo::Qualifiers::MATH, "Math"},
-        {FunctionInfo::Qualifiers::STRINGS, "Strings"},
-        {FunctionInfo::Qualifiers::INPUT, "Input"},
-        {FunctionInfo::Qualifiers::LISTS, "Lists"},
-        {FunctionInfo::Qualifiers::VECTOR, "Vector"},
-        {FunctionInfo::Qualifiers::GAME, "Game"},
-        {FunctionInfo::Qualifiers::CRAFT, "Craft"},
-        {FunctionInfo::Qualifiers::PART, "Part"},
-        {FunctionInfo::Qualifiers::CAMERA, "Camera"},
-        {FunctionInfo::Qualifiers::NAV, "Nav"},
-        {FunctionInfo::Qualifiers::ALTITUDE, "Altitude"},
-        {FunctionInfo::Qualifiers::VELOCITY, "Velocity"},
-        {FunctionInfo::Qualifiers::ORBIT, "Orbit"},
-        {FunctionInfo::Qualifiers::PLANET, "Planet"},
-        {FunctionInfo::Qualifiers::ATMOSPHERE, "Atmosphere"},
-        {FunctionInfo::Qualifiers::FUEL, "Fuel"},
-        {FunctionInfo::Qualifiers::TIME, "Time"},
-        {FunctionInfo::Qualifiers::PERFORMANCE, "Performance"},
-        {FunctionInfo::Qualifiers::TERRAIN, "Terrain"},
-        {FunctionInfo::Qualifiers::LISTOP, "ListOp"},
-        {FunctionInfo::Qualifiers::RAYCAST, "Raycast"},
-        {FunctionInfo::Qualifiers::TARGET, "Target"},
-        {FunctionInfo::Qualifiers::MISC, "Misc"},
-        {FunctionInfo::Qualifiers::SOCKET, "Socket"}};
+    JunoSTL::kQualifierReverseMap = [] {
+        std::map<FunctionInfo::Qualifiers, std::string> map;
+        map.emplace(FunctionInfo::Qualifiers::COMMON, "Common");
+        for (const auto &info : JunoPL::qualifiers()) {
+            if (info.isAlias) {
+                continue;
+            }
+            map.emplace(info.id, std::string(info.name));
+        }
+        return map;
+    }();
 }

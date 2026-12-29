@@ -15,5 +15,5 @@ PRIVATE
     TokenIdentifier-impl.cpp
 )
 
-target_link_libraries(juno-pl-lexer PUBLIC juno-pl-common PRIVATE juno-pl-diagnostics)
+target_link_libraries(juno-pl-lexer PUBLIC juno-pl-common PRIVATE juno-pl-diagnostics juno-pl-metadata)
 target_compile_features(juno-pl-lexer PUBLIC cxx_std_23)

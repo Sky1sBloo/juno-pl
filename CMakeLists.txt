@@ -24,6 +24,7 @@ endif()
 
 add_executable(juno-pl src/main.cpp)
 add_subdirectory(src/common)
+add_subdirectory(src/metadata)
 add_subdirectory(src/juno-stl)
 add_subdirectory(src/source-provider)
 add_subdirectory(src/lexer)

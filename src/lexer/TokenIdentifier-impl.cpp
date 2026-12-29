@@ -1,10 +1,82 @@
 module;
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 module junopl.lexer.tokens.identifier;
+import junopl.metadata;
 
 namespace JunoPL {
+namespace {
+
+std::optional<TokenType> tokenTypeFor(Keyword keyword) {
+    using enum Keyword;
+    switch (keyword) {
+    case PROGRAM:
+        return TokenType::K_PROGRAM;
+    case IMPORT:
+        return TokenType::K_IMPORT;
+    case AND:
+        return TokenType::K_AND;
+    case OR:
+        return TokenType::K_OR;
+    case NOT:
+        return TokenType::K_NOT;
+    case IF:
+        return TokenType::K_IF;
+    case ELIF:
+        return TokenType::K_ELIF;
+    case ELSE:
+        return TokenType::K_ELSE;
+    case FOR:
+        return TokenType::K_FOR;
+    case FROM:
+        return TokenType::K_FROM;
+    case TO:
+        return TokenType::K_TO;
+    case BY:
+        return TokenType::K_BY;
+    case REPEAT:
+        return TokenType::K_REPEAT;
+    case WHILE:
+        return TokenType::K_WHILE;
+    case BREAK:
+        return TokenType::K_BREAK;
+    case INSTR:
+        return TokenType::K_INSTR;
+    case DO:
+        return TokenType::K_DO;
+    case EXPR:
+        return TokenType::K_EXPR;
+    case ON:
+        return TokenType::K_ON;
+    case EMIT:
+        return TokenType::K_EMIT;
+    case CRAFT:
+        return TokenType::K_CRAFT;
+    case NEARBY:
+        return TokenType::K_NEARBY;
+    case SCRIPT:
+        return TokenType::K_SCRIPT;
+    case VAR:
+        return TokenType::K_VAR;
+    case LIST:
+        return TokenType::K_LIST;
+    case INLINE:
+        return TokenType::K_INLINE;
+    case TRUE:
+        return TokenType::TRUE;
+    case FALSE:
+        return TokenType::FALSE;
+    case RECEIVE:
+        return TokenType::K_RECEIVE;
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 TokenType inferToken(const std::string &lexeme) {
     auto keyword = getKeyword(lexeme);
     if (keyword.has_value()) {
@@ -25,6 +97,16 @@ std::optional<TokenType> getKeyword(const std::string &lexeme) {
     return keyword->second;
 }
 
+std::vector<std::string> keywordSpellings() {
+    std::vector<std::string> spellings;
+    spellings.reserve(keywordMap.size());
+    for (const auto &[text, type] : keywordMap) {
+        spellings.push_back(text);
+    }
+    std::sort(spellings.begin(), spellings.end());
+    return spellings;
+}
+
 std::optional<TokenType> getOperator(const std::string &lexeme) {
     const auto &operatorSymbol = operatorMap.find(lexeme);
     if (operatorSymbol == operatorMap.end()) {
@@ -34,22 +116,18 @@ std::optional<TokenType> getOperator(const std::string &lexeme) {
 }
 
 std::unordered_map<std::string, TokenType, string_hash, std::equal_to<>>
-    keywordMap = {
-        {"program", TokenType::K_PROGRAM}, {"import", TokenType::K_IMPORT},
-        {"and", TokenType::K_AND},         {"or", TokenType::K_OR},
-        {"not", TokenType::K_NOT},         {"if", TokenType::K_IF},
-        {"elif", TokenType::K_ELIF},       {"else", TokenType::K_ELSE},
-        {"for", TokenType::K_FOR},         {"from", TokenType::K_FROM},
-        {"to", TokenType::K_TO},           {"by", TokenType::K_BY},
-        {"repeat", TokenType::K_REPEAT},   {"while", TokenType::K_WHILE},
-        {"break", TokenType::K_BREAK},     {"instr", TokenType::K_INSTR},
-        {"do", TokenType::K_DO},           {"expr", TokenType::K_EXPR},
-        {"on", TokenType::K_ON},           {"emit", TokenType::K_EMIT},
-        {"craft", TokenType::K_CRAFT},     {"nearby", TokenType::K_NEARBY},
-        {"script", TokenType::K_SCRIPT},
-        {"var", TokenType::K_VAR},         {"list", TokenType::K_LIST},
-        {"inline", TokenType::K_INLINE},   {"true", TokenType::TRUE},
-        {"false", TokenType::FALSE},       {"receive", TokenType::K_RECEIVE}};
+    keywordMap = [] {
+        std::unordered_map<std::string, TokenType, string_hash, std::equal_to<>>
+            map;
+        const auto allKeywords = keywords();
+        map.reserve(allKeywords.size());
+        for (const auto &keyword : allKeywords) {
+            if (const auto type = tokenTypeFor(keyword.id); type.has_value()) {
+                map.emplace(std::string(keyword.text), *type);
+            }
+        }
+        return map;
+    }();
 
 std::unordered_map<std::string, TokenType, string_hash, std::equal_to<>>
     operatorMap = {{"+", TokenType::OP_PLUS},

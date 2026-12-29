@@ -135,6 +135,10 @@ std::expected<Config, std::string> loadConfig(const fs::path &startDir) {
         return std::unexpected(found->string() +
                                ": expected a string value for \"outputFile\"");
     }
+    if (root.contains("socketsMod") && !root.at("socketsMod").is_boolean()) {
+        return std::unexpected(found->string() +
+                               ": expected a boolean value for \"socketsMod\"");
+    }
 
     Config config;
     config.path = *found;

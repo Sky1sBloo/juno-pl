@@ -11,7 +11,8 @@ import junopl.diagnostics.diagnostic;
 import junopl.diagnostics.sourcefile;
 
 namespace {
-std::vector<JunoPL::Diagnostic> analyze(const std::string &source) {
+std::vector<JunoPL::Diagnostic> analyze(const std::string &source,
+                                        bool socketsMod = false) {
     std::string fileHandler;
     fileHandler = (source);
 
@@ -25,7 +26,7 @@ std::vector<JunoPL::Diagnostic> analyze(const std::string &source) {
     REQUIRE(parseOutput.root);
 
     JunoPL::SemanticAnalyzer analyzer;
-    return analyzer.analyze(*parseOutput.root);
+    return analyzer.analyze(*parseOutput.root, socketsMod);
 }
 } // namespace
 
@@ -144,6 +145,71 @@ TEST_CASE("Semantic - unknown and misused calls") {
     REQUIRE(wrongOp.size() == 1);
     CHECK(wrongOp[0].message ==
           "'Game.delay' is not defined in the standard library");
+}
+
+TEST_CASE("Semantic - data is a built-in list in handlers") {
+    CHECK(analyze("program test; on message(a) { do Game.display(data[1]); }")
+              .empty());
+    CHECK(analyze("program test; receive 10809(port) { "
+                  "do Game.display(data[1]); }")
+              .empty());
+
+    auto global = analyze("program test; var x = data[1];");
+    REQUIRE(global.size() == 1);
+    CHECK(global[0].message == "'data' is not defined");
+
+    std::string source =
+        "program test;\non message(a) { do Game.display(data[1]); }";
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 4);
+    REQUIRE(lexOutput.errors.empty());
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 4);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    REQUIRE(analyzer.analyze(*parseOutput.root).empty());
+    bool foundData = false;
+    for (const auto &scope : analyzer.scopes()) {
+        if (auto it = scope.symbols.find("data"); it != scope.symbols.end()) {
+            foundData = true;
+            CHECK(it->second.kind == JunoPL::Symbol::Kind::List);
+            CHECK(it->second.declaredAt.fileId == 4);
+        }
+    }
+    CHECK(foundData);
+
+    const auto visible = analyzer.symbolsAtPosition(4, 1, 30);
+    REQUIRE(visible.contains("data"));
+    CHECK(visible.at("data").kind == JunoPL::Symbol::Kind::List);
+}
+
+TEST_CASE("Semantic - Socket qualifier requires socketsMod") {
+    const std::string source =
+        "program test; on start() { do Socket.start(10809, 2048); }";
+
+    auto disabled = analyze(source);
+    REQUIRE(disabled.size() == 1);
+    CHECK(disabled[0].message ==
+          "'Socket' requires socketsMod to be enabled in config.json");
+    CHECK(analyze(source, true).empty());
+
+    JunoPL::Lexer lexer;
+    auto lexOutput = lexer.tokenize(source, 6);
+    REQUIRE(lexOutput.errors.empty());
+    JunoPL::Parser parser;
+    auto parseOutput = parser.parse(lexOutput.tokens, 6);
+    REQUIRE(parseOutput.errors.empty());
+    REQUIRE(parseOutput.root);
+
+    JunoPL::SemanticAnalyzer analyzer;
+    analyzer.collect(*parseOutput.root, false);
+    CHECK_FALSE(analyzer.isQualifierAvailable("Socket"));
+    CHECK_FALSE(analyzer.isQualifierAvailable("Unknown"));
+    CHECK(analyzer.isQualifierAvailable("Game"));
+    analyzer.collect(*parseOutput.root, true);
+    CHECK(analyzer.isQualifierAvailable("Socket"));
 }
 
 TEST_CASE("Semantic - diagnostics carry file id from source locations") {
