@@ -276,6 +276,69 @@ TEST_CASE("Lexer doc comment at EOF without newline") {
     CHECK(comment.locRange.end.colEnd == 14);
 }
 
+TEST_CASE("Lexer token ranges are half-open byte ranges") {
+    SUBCASE("Single-character saved tokens") {
+        std::string source = ";()";
+        JunoPL::Lexer lexer;
+        auto output = lexer.tokenize(source);
+        REQUIRE(output.errors.empty());
+        REQUIRE(output.tokens.size() == 3);
+        for (std::size_t i = 0; i < output.tokens.size(); ++i) {
+            const auto &loc = output.tokens.at(i).loc;
+            CHECK(loc.colStart == static_cast<int>(i));
+            CHECK(loc.colEnd == static_cast<int>(i + 1));
+        }
+    }
+
+    SUBCASE("Replay-saved identifiers") {
+        std::string source = "foo bar";
+        JunoPL::Lexer lexer;
+        auto output = lexer.tokenize(source);
+        REQUIRE(output.errors.empty());
+        REQUIRE(output.tokens.size() == 2);
+        CHECK(output.tokens.at(0).loc.colStart == 0);
+        CHECK(output.tokens.at(0).loc.colEnd == 3);
+        CHECK(output.tokens.at(1).loc.colStart == 4);
+        CHECK(output.tokens.at(1).loc.colEnd == 7);
+    }
+
+    SUBCASE("Inferred multi-character operators") {
+        std::string source = "a<=b";
+        JunoPL::Lexer lexer;
+        auto output = lexer.tokenize(source);
+        REQUIRE(output.errors.empty());
+        REQUIRE(output.tokens.size() == 3);
+        CHECK(output.tokens.at(1).type == JunoPL::TokenType::OP_COMP_LESS_EQ);
+        CHECK(output.tokens.at(1).loc.colStart == 1);
+        CHECK(output.tokens.at(1).loc.colEnd == 3);
+    }
+
+    SUBCASE("Non-ASCII strings and comments track byte columns") {
+        std::string source = "\"hé😀\" // hé😀\n/*é😀*/";
+        JunoPL::Lexer lexer;
+        auto output = lexer.tokenize(source, 3);
+        REQUIRE(output.errors.empty());
+        REQUIRE(output.tokens.size() == 1);
+        CHECK(output.tokens.at(0).value == "hé😀");
+        CHECK(output.tokens.at(0).loc.line == 0);
+        CHECK(output.tokens.at(0).loc.colStart == 1);
+        CHECK(output.tokens.at(0).loc.colEnd == 8);
+
+        REQUIRE(output.tokens.comments().size() == 2);
+        const auto &lineComment = output.tokens.comments()[0];
+        CHECK(lineComment.locRange.start.line == 0);
+        CHECK(lineComment.locRange.start.colStart == 10);
+        CHECK(lineComment.locRange.end.line == 0);
+        CHECK(lineComment.locRange.end.colEnd == 20);
+
+        const auto &blockComment = output.tokens.comments()[1];
+        CHECK(blockComment.locRange.start.line == 1);
+        CHECK(blockComment.locRange.start.colStart == 0);
+        CHECK(blockComment.locRange.end.line == 1);
+        CHECK(blockComment.locRange.end.colEnd == 10);
+    }
+}
+
 TEST_CASE("Lexer EOF Test") {
     std::string fileHandler;
     SUBCASE("No whitespace") {

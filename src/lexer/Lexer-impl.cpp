@@ -67,20 +67,20 @@ Lexer::Output Lexer::tokenize(std::string_view source, int fileId) {
             continue;
         case StateAction::SAVE_TOKEN:
             mLexeme.push_back(c);
-            saveToken(result.type, output);
+            saveToken(result.type, output, mCol + 1);
             break;
         case StateAction::SAVE_REPLAY:
-            saveToken(result.type, output);
+            saveToken(result.type, output, mCol);
             continue;
         case StateAction::SAVE_IGNORE:
-            saveToken(result.type, output);
+            saveToken(result.type, output, mCol);
             break;
         case StateAction::INFER_TOKEN:
             mLexeme.push_back(c);
-            saveToken(inferToken(mLexeme), output);
+            saveToken(inferToken(mLexeme), output, mCol + 1);
             break;
         case StateAction::INFER_TOKEN_REPLAY:
-            saveToken(inferToken(mLexeme), output);
+            saveToken(inferToken(mLexeme), output, mCol);
             continue;
         case StateAction::ERROR:
             if (!result.error.has_value()) {
@@ -90,7 +90,7 @@ Lexer::Output Lexer::tokenize(std::string_view source, int fileId) {
             }
             mStateHandler.reset();
             output.errors.push_back(result.error.value());
-            saveToken(result.type, output);
+            saveToken(result.type, output, mCol);
             break;
         }
 
@@ -130,7 +130,7 @@ Lexer::Output Lexer::tokenize(std::string_view source, int fileId) {
         break;
     case StateAction::SAVE_TOKEN:
     case StateAction::SAVE_REPLAY:
-        saveToken(result.type, output);
+        saveToken(result.type, output, mCol);
         break;
     default:
         break;
@@ -154,11 +154,11 @@ void Lexer::reset() {
     mLineFirstNonWhitespace = 0;
 }
 
-void Lexer::saveToken(TokenType type, Output &output) {
+void Lexer::saveToken(TokenType type, Output &output, int endCol) {
     auto keywordToken = getKeyword(mLexeme);
     TokenType tokenType = keywordToken.value_or(type);
     output.tokens.emplace_back(Token{
-        tokenType, mLexeme, SourceLocation{mLine, mColStart, mCol, mFileId}});
+        tokenType, mLexeme, SourceLocation{mLine, mColStart, endCol, mFileId}});
     mColStart = mCol;
     mStateHandler.reset();
     mLexeme.clear();

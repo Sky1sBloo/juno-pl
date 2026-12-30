@@ -44,6 +44,8 @@ void printDiagnostic(std::ostream &out, const std::filesystem::path &path,
     if (col > (int)src.size()) {
         col = (int)src.size();
     }
+    // Locations use half-open columns [colStart, colEnd). Zero-width point
+    // diagnostics still need a single caret.
     int width = loc.colEnd - loc.colStart;
     if (width < 1) {
         width = 1;

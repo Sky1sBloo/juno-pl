@@ -25,9 +25,10 @@ class Lexer {
 
   private:
     /**
-    Saves the token to @param output
+    Saves the token to @param output with half-open byte columns
+    [mColStart, endCol).
      */
-    void saveToken(TokenType type, Output &output);
+    void saveToken(TokenType type, Output &output, int endCol);
     void saveComment(Comment::Kind kind, bool docSyntax, bool standalone,
                      bool atEof, std::size_t pos, std::string_view source,
                      Output &output);
