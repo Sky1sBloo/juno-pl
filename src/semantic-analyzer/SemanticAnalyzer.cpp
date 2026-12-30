@@ -560,7 +560,7 @@ bool SemanticAnalyzer::rangeContains(const SourceRange &range, int file,
         return true;
     }
     const auto &end = range.end;
-    if (line > end.line || (line == end.line && col > end.colEnd)) {
+    if (line > end.line || (line == end.line && col >= end.colEnd)) {
         return false;
     }
     return true;

@@ -4,7 +4,8 @@ export module junopl.common.location;
 namespace JunoPL {
 /**
 Position in the source file, mirroring the fields the lexer attaches to
-tokens. A default constructed location (line == -1) means "unknown".
+tokens. Columns are UTF-8 byte offsets and token spans are half-open
+[start, end). A default constructed location (line == -1) means "unknown".
  */
 export struct SourceLocation {
     int line = -1;

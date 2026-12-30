@@ -1,4 +1,6 @@
 #include "doctest.h"
+#include <filesystem>
+#include <sstream>
 #include <string>
 
 import junopl.lexer;
@@ -6,6 +8,7 @@ import junopl.lexer.error;
 import junopl.lexer.tokens;
 import junopl.parser;
 import junopl.parser.error;
+import junopl.diagnostics;
 import junopl.diagnostics.diagnostic;
 import junopl.common.location;
 
@@ -64,6 +67,26 @@ TEST_CASE("ParserError converts to Diagnostic") {
     CHECK(emptyDiagnostic.message == "Parser token list is empty");
     CHECK(emptyDiagnostic.fileId == 4);
     CHECK_FALSE(emptyDiagnostic.loc.isValid());
+}
+
+TEST_CASE("printDiagnostic underlines half-open source ranges") {
+    const JunoPL::SourceLines lines = {"a<=b"};
+    const auto render = [&](JunoPL::SourceLocation loc) {
+        std::ostringstream out;
+        JunoPL::printDiagnostic(out, std::filesystem::path("test.juno"), lines,
+                                JunoPL::Diagnostic::Severity::Error, loc,
+                                "message");
+        return out.str();
+    };
+
+    const std::string multi = render({0, 1, 3, -1});
+    CHECK(multi.find("\n   |  ^^\n") != std::string::npos);
+
+    const std::string single = render({0, 0, 1, -1});
+    CHECK(single.find("\n   | ^\n") != std::string::npos);
+
+    const std::string point = render({0, 2, 2, -1});
+    CHECK(point.find("\n   |   ^\n") != std::string::npos);
 }
 
 TEST_CASE("Parser stamps its file id onto error diagnostics") {
