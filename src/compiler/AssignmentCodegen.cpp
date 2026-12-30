@@ -3,9 +3,11 @@ module;
 #include <functional>
 #include <pugixml.hpp>
 #include <string>
+#include <string_view>
 #include <variant>
 #include "CodegenSupport.hpp"
 module junopl.compiler;
+import junopl.metadata;
 import junopl.parser.nodes;
 import junopl.parser.nodes.expressions;
 import junopl.parser.nodes.statements;
@@ -76,11 +78,15 @@ void Compiler::emitVarAssignment(const VarAssignment &assign,
     // collapsing into a plain assignment.
     auto appendVarRef = [&](pugi::xml_node into,
                             const char *isList) {
+        const std::string resolved = resolveVariableName(assign.identifier);
+        const bool builtinData =
+            std::string_view(isList) == "true" &&
+            isBuiltinDataReference(assign.identifier, resolved);
         auto ref = into.append_child("Variable");
         ref.append_attribute("list") = isList;
-        ref.append_attribute("local") = "false";
+        ref.append_attribute("local") = builtinData ? "true" : "false";
         ref.append_attribute("variableName") =
-            resolveVariableName(assign.identifier).c_str();
+            builtinData ? std::string(kDataName).c_str() : resolved.c_str();
     };
 
     // The element a compound list write starts from

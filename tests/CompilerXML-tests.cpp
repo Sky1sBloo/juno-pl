@@ -861,6 +861,39 @@ on customEvent(a, b) {
     CHECK(xml.find("local=\"true\"") != std::string::npos);
 }
 
+TEST_CASE("Compiler XML - user-written data index in custom event") {
+    const auto xml = compileSource(R"(
+program test;
+
+on customEvent(a, b) {
+    do Game.display(data[1]);
+}
+)");
+
+    CHECK(xml.find("<ListOp op=\"get\" style=\"list-get\">") !=
+          std::string::npos);
+    CHECK(xml.find("<Variable list=\"true\" local=\"true\" "
+                   "variableName=\"data\" />") != std::string::npos);
+    // Juno indices are 0 based, Vizzy's data list is 1 based
+    CHECK(xml.find("<Constant number=\"2\" />") != std::string::npos);
+}
+
+TEST_CASE("Compiler XML - user-written data index in receive handler") {
+    const auto xml = compileSource(R"(
+program test;
+
+receive 10809(port) {
+    do Game.display(data[1]);
+}
+)");
+
+    CHECK(xml.find("<ListOp op=\"get\" style=\"list-get\">") !=
+          std::string::npos);
+    CHECK(xml.find("<Variable list=\"true\" local=\"true\" "
+                   "variableName=\"data\" />") != std::string::npos);
+    CHECK(xml.find("<Constant number=\"2\" />") != std::string::npos);
+}
+
 TEST_CASE("Compiler XML - unknown qualified call produces a compile error") {
     std::string fileHandler;
     fileHandler = (R"(

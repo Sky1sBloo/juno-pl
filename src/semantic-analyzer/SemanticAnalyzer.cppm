@@ -138,6 +138,14 @@ export class SemanticAnalyzer {
     // For handling diagnostics automatically
     bool expect(const std::string &name, const SourceLocation &source,
                 ReferenceKind kind = ReferenceKind::Value);
+    // Validates an unqualified callable's symbol kind and arity.
+    bool expectCallable(const std::string &name, std::size_t argCount,
+                        Symbol::Kind expectedKind,
+                        const char *expectedKindDescription,
+                        const SourceLocation &source, ReferenceKind kind);
+    // Validates that an indexed target resolves to a list symbol.
+    bool expectList(const std::string &name, const SourceLocation &source,
+                    ReferenceKind kind);
     // For stl functions
     bool expectQualified(const std::string &qualifier,
                          const std::string &identifier, std::size_t argCount,

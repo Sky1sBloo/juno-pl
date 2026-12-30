@@ -144,6 +144,7 @@ void SemanticAnalyzer::reset() {
     mCurrentScope = -1;
     mDiagnostics.clear();
     mFileNames.clear();
+    mLoopDepth = 0;
     mValidateUses = false;
     mSocketsMod = false;
 }
@@ -399,8 +400,9 @@ void SemanticAnalyzer::visitExpression(const Expression &expr) {
                                     FunctionInfo::Operations::EXPRESSION,
                                     call.loc, identifierLoc);
                 } else {
-                    expect(call.identifier, identifierLoc,
-                           ReferenceKind::Call);
+                    expectCallable(call.identifier, call.params.size(),
+                                   Symbol::Kind::Expression, "an expression",
+                                   identifierLoc, ReferenceKind::Call);
                 }
                 for (const auto &param : call.params) {
                     if (param) {
@@ -409,8 +411,8 @@ void SemanticAnalyzer::visitExpression(const Expression &expr) {
                 }
             },
             [this](const ListIndex &listIndex) {
-                expect(listIndex.identifier, listIndex.loc,
-                       ReferenceKind::ListIndex);
+                expectList(listIndex.identifier, listIndex.loc,
+                           ReferenceKind::ListIndex);
                 if (listIndex.index) {
                     visitExpression(*listIndex.index);
                 }
@@ -443,10 +445,13 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                                     varDecl.identifierLoc});
                  },
                  [this](const VarAssignment &varAssign) {
-                     expect(varAssign.identifier, varAssign.loc,
-                            ReferenceKind::Assignment);
                      if (varAssign.indexExpr) {
+                         expectList(varAssign.identifier, varAssign.loc,
+                                    ReferenceKind::Assignment);
                          visitExpression(*varAssign.indexExpr);
+                     } else {
+                         expect(varAssign.identifier, varAssign.loc,
+                                ReferenceKind::Assignment);
                      }
                      if (varAssign.value) {
                          visitExpression(*varAssign.value);
@@ -474,8 +479,11 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                                           FunctionInfo::Operations::INSTRUCTION,
                                           doInstr.loc, identifierLoc);
                       } else {
-                          expect(doInstr.identifier, identifierLoc,
-                                 ReferenceKind::Instruction);
+                          expectCallable(doInstr.identifier,
+                                         doInstr.params.size(),
+                                         Symbol::Kind::Instruction,
+                                         "an instruction", identifierLoc,
+                                         ReferenceKind::Instruction);
                       }
                       for (const auto &param : doInstr.params) {
                          if (param) {
@@ -483,7 +491,12 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                          }
                      }
                  },
-                 [this](const BreakStatement &) {},
+                 [this](const BreakStatement &brk) {
+                     if (mValidateUses && mLoopDepth == 0) {
+                         mDiagnostics.emplace_back(
+                             "'break' is only allowed inside a loop", brk.loc);
+                     }
+                 },
                  [this](const ConditionalStatement &cond) {
                      visitExpression(*cond.ifStatement.condition);
                      visitBody(cond.ifStatement.body);
@@ -504,11 +517,15 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                  },
                  [this](const RepeatLoop &repeatLoop) {
                      visitExpression(*repeatLoop.repeatNumber);
+                     ++mLoopDepth;
                      visitBody(repeatLoop.body);
+                     --mLoopDepth;
                  },
                  [this](const WhileLoop &whileLoop) {
                      visitExpression(*whileLoop.condition);
+                     ++mLoopDepth;
                      visitBody(whileLoop.body);
+                     --mLoopDepth;
                  },
                  [this](const ForLoop &forLoop) {
                      pushScope(makeRange(forLoop.loc, forLoop.body.endLoc));
@@ -518,11 +535,13 @@ void SemanticAnalyzer::visitStatement(const Statements &statement) {
                      visitExpression(*forLoop.start);
                      visitExpression(*forLoop.end);
                      visitExpression(*forLoop.by);
+                     ++mLoopDepth;
                      for (const auto &statement : forLoop.body.body) {
                          if (statement) {
                              visitStatement(*statement);
                          }
                      }
+                     --mLoopDepth;
                      popScope();
                  }},
         statement.statement);
@@ -719,6 +738,58 @@ bool SemanticAnalyzer::expect(const std::string &name,
                                   source);
     }
     return symbol.has_value();
+}
+
+bool SemanticAnalyzer::expectCallable(const std::string &name,
+                                      std::size_t argCount,
+                                      Symbol::Kind expectedKind,
+                                      const char *expectedKindDescription,
+                                      const SourceLocation &source,
+                                      ReferenceKind kind) {
+    auto symbol = recordUse(name, source, kind);
+    if (!mValidateUses) {
+        return symbol.has_value();
+    }
+    if (!symbol.has_value()) {
+        mDiagnostics.emplace_back(std::format("'{}' is not defined", name),
+                                  source);
+        return false;
+    }
+    if (symbol->kind != expectedKind) {
+        mDiagnostics.emplace_back(
+            std::format("'{}' is not {}", name, expectedKindDescription),
+            source);
+        return false;
+    }
+    if (argCount != symbol->arity) {
+        mDiagnostics.emplace_back(
+            std::format("'{}' expects {} {}, got {}", name, symbol->arity,
+                        symbol->arity == 1 ? "argument" : "arguments",
+                        argCount),
+            source);
+        return false;
+    }
+    return true;
+}
+
+bool SemanticAnalyzer::expectList(const std::string &name,
+                                  const SourceLocation &source,
+                                  ReferenceKind kind) {
+    auto symbol = recordUse(name, source, kind);
+    if (!mValidateUses) {
+        return symbol.has_value();
+    }
+    if (!symbol.has_value()) {
+        mDiagnostics.emplace_back(std::format("'{}' is not defined", name),
+                                  source);
+        return false;
+    }
+    if (symbol->kind != Symbol::Kind::List) {
+        mDiagnostics.emplace_back(
+            std::format("'{}' is not a list", name), source);
+        return false;
+    }
+    return true;
 }
 
 bool SemanticAnalyzer::isQualifierAvailable(

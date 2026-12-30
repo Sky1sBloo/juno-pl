@@ -364,16 +364,24 @@ void Compiler::emitUnaryOp(const UnaryOp &uop, pugi::xml_node parent) {
     }
 }
 
+bool Compiler::isBuiltinDataReference(const std::string &name,
+                                      const std::string &resolved) const {
+    return name == kDataName && mHandlerHasDataList &&
+           resolved == name && !mHandlerParams.contains(name);
+}
+
 void Compiler::emitListIndexGet(const ListIndex &li,
                                 pugi::xml_node parent) {
     auto el = parent.append_child("ListOp");
     el.append_attribute("op") = "get";
     el.append_attribute("style") = "list-get";
- auto ref = el.append_child("Variable");
-     ref.append_attribute("list") = "true";
-     ref.append_attribute("local") = "false";
-     ref.append_attribute("variableName") =
-         resolveVariableName(li.identifier).c_str();
+    const std::string resolved = resolveVariableName(li.identifier);
+    const bool builtinData = isBuiltinDataReference(li.identifier, resolved);
+    auto ref = el.append_child("Variable");
+    ref.append_attribute("list") = "true";
+    ref.append_attribute("local") = builtinData ? "true" : "false";
+    ref.append_attribute("variableName") =
+        builtinData ? std::string(kDataName).c_str() : resolved.c_str();
     if (li.index)
         emitListIndex(*li.index, el);
 }

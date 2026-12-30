@@ -162,6 +162,7 @@ void Compiler::setError(const std::string &message) {
 std::expected<std::string, std::string> Compiler::compileAST(const RootNode &root) {
     mThreadY = -20;
     mHandlerParams.clear();
+    mHandlerHasDataList = false;
     mInlineSubstitutions.clear();
     mError = std::nullopt;
 
@@ -253,11 +254,13 @@ std::expected<std::string, std::string> Compiler::compileAST(const RootNode &roo
                     for (std::size_t k = 0; k < event.params.size(); ++k)
                         mHandlerParams[event.params[k]] =
                             isMessage ? static_cast<int>(k) + 1 : -1;
+                    mHandlerHasDataList = true;
 
                     emitBody(event.body, threadEl, nextId);
                     advanceThreadPos(1 + countThreadBlocks(event.body) +
                                      (isStart ? countTopLevelInitBlocks(root)
                                               : 0));
+                    mHandlerHasDataList = false;
                     mHandlerParams.clear();
                     mScopePath.pop_back();
                 },
@@ -283,9 +286,11 @@ std::expected<std::string, std::string> Compiler::compileAST(const RootNode &roo
                     for (std::size_t k = 0; k < recv.params.size(); ++k)
                         mHandlerParams[recv.params[k]] =
                             static_cast<int>(k) + 1;
+                    mHandlerHasDataList = true;
 
                     emitBody(recv.body, threadEl, nextId);
                     advanceThreadPos(1 + countThreadBlocks(recv.body));
+                    mHandlerHasDataList = false;
                     mHandlerParams.clear();
                     mScopePath.pop_back();
                 },
@@ -308,6 +313,7 @@ std::expected<std::string, std::string> Compiler::compileAST(const RootNode &roo
                         mHandlerParams[p] = -1;
                     emitBody(func.body, threadEl, nextId);
                     advanceThreadPos(1 + countThreadBlocks(func.body));
+                    mHandlerHasDataList = false;
                     mHandlerParams.clear();
                     mScopePath.pop_back();
                 },
@@ -360,6 +366,7 @@ std::expected<std::string, std::string> Compiler::compileAST(const RootNode &roo
                     if (customExpr.expression)
                         emitExpression(*customExpr.expression, el);
                     advanceThreadPos(1);
+                    mHandlerHasDataList = false;
                     mHandlerParams.clear();
                 },
                 [](const auto &) {},

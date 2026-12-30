@@ -41,8 +41,19 @@ export class JunoSTL {
     /** Returns every known qualifier for qualifier completion. */
     static std::vector<FunctionInfo::Qualifiers> qualifiers();
 
+    /** Returns qualifiers available for completion under socketsMod. */
+    static std::vector<FunctionInfo::Qualifiers> qualifiers(bool socketsMod);
+
     /** True when the qualifier's functions require socketsMod in config. */
     static bool requiresSocketsMod(FunctionInfo::Qualifiers qualifier);
+
+    /** True when the qualifier is known and allowed under socketsMod. */
+    static bool isQualifierAvailable(FunctionInfo::Qualifiers qualifier,
+                                     bool socketsMod);
+
+    /** String-qualifier variant of isQualifierAvailable. */
+    static bool isQualifierAvailable(const std::string &qualifier,
+                                     bool socketsMod);
 
     /**
     To find registered definition in the standard library by enum qualifier.
@@ -52,11 +63,21 @@ export class JunoSTL {
     static std::optional<FunctionInfo> find(FunctionInfo::Qualifiers q,
                                             const std::string &ident);
 
+    /** Config-aware variant of find; returns nullopt for disabled qualifiers. */
+    static std::optional<FunctionInfo> find(FunctionInfo::Qualifiers q,
+                                            const std::string &ident,
+                                            bool socketsMod);
+
     /**
     To find registered definition in the standard library by string qualifier
      */
     static std::optional<FunctionInfo> find(const std::string &qualifier,
                                             const std::string &ident);
+
+    /** Config-aware string-qualifier variant of find. */
+    static std::optional<FunctionInfo> find(const std::string &qualifier,
+                                            const std::string &ident,
+                                            bool socketsMod);
 
     /**
     To find a registered function matching both qualifier and operation type.
@@ -69,12 +90,24 @@ export class JunoSTL {
                                             const std::string &ident,
                                             FunctionInfo::Operations op);
 
+    /** Config-aware operation-aware find. */
+    static std::optional<FunctionInfo> find(FunctionInfo::Qualifiers q,
+                                            const std::string &ident,
+                                            FunctionInfo::Operations op,
+                                            bool socketsMod);
+
     /**
     String-qualifier variant of the operation-aware find.
      */
     static std::optional<FunctionInfo> find(const std::string &qualifier,
                                             const std::string &ident,
                                             FunctionInfo::Operations op);
+
+    /** Config-aware string-qualifier operation-aware find. */
+    static std::optional<FunctionInfo> find(const std::string &qualifier,
+                                            const std::string &ident,
+                                            FunctionInfo::Operations op,
+                                            bool socketsMod);
 
     /**
     Returns every function registered for the qualifier and operation type,
@@ -83,11 +116,20 @@ export class JunoSTL {
     static std::vector<FunctionInfo> functions(FunctionInfo::Qualifiers q,
                                                FunctionInfo::Operations op);
 
+    /** Config-aware functions query; empty for disabled qualifiers. */
+    static std::vector<FunctionInfo> functions(FunctionInfo::Qualifiers q,
+                                               FunctionInfo::Operations op,
+                                               bool socketsMod);
+
     /**
     Returns every function registered for the qualifier across operations,
     sorted by identifier.
      */
     static std::vector<FunctionInfo> functions(FunctionInfo::Qualifiers q);
+
+    /** Config-aware functions query across operations. */
+    static std::vector<FunctionInfo> functions(FunctionInfo::Qualifiers q,
+                                               bool socketsMod);
 
     /**
     Returns the signature accepting argCount for a qualified call, used by
@@ -98,6 +140,13 @@ export class JunoSTL {
                                                  FunctionInfo::Operations op,
                                                  std::size_t argCount);
 
+    /** Config-aware signatureFor. */
+    static std::optional<Signature> signatureFor(FunctionInfo::Qualifiers q,
+                                                 const std::string &ident,
+                                                 FunctionInfo::Operations op,
+                                                 std::size_t argCount,
+                                                 bool socketsMod);
+
     /**
     String-qualifier variant of signatureFor.
      */
@@ -105,6 +154,13 @@ export class JunoSTL {
                                                  const std::string &ident,
                                                  FunctionInfo::Operations op,
                                                  std::size_t argCount);
+
+    /** Config-aware string-qualifier variant of signatureFor. */
+    static std::optional<Signature> signatureFor(const std::string &qualifier,
+                                                 const std::string &ident,
+                                                 FunctionInfo::Operations op,
+                                                 std::size_t argCount,
+                                                 bool socketsMod);
 
   private:
     /**
