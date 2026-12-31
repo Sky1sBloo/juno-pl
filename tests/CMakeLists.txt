@@ -20,3 +20,16 @@ add_subdirectory(parser)
 
 add_test(NAME juno-pl-tests COMMAND juno-pl-tests)
 set_tests_properties(juno-pl-tests PROPERTIES TIMEOUT 120)
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(
+    NAME juno-pl-lsp-integration
+    COMMAND
+      ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/lsp/lsp_integration_test.py
+      $<TARGET_FILE:juno-pl-lsp>)
+  set_tests_properties(juno-pl-lsp-integration PROPERTIES TIMEOUT 30)
+else()
+  message(STATUS "Python3 not found; skipping juno-pl-lsp integration test")
+endif()
