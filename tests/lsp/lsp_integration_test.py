@@ -2,10 +2,12 @@
 """Spawns juno-pl-lsp and exercises its JSON-RPC stdio transport/lifecycle."""
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 
 
 def send(process, message):
@@ -173,16 +175,37 @@ def initialize(process, root_uri=None):
     send(process, {"jsonrpc": "2.0", "method": "initialized", "params": {}})
 
 
+def uri_path_key(uri):
+    parsed = urllib.parse.urlparse(uri)
+    path = urllib.parse.unquote(parsed.path)
+    if os.name == "nt":
+        if parsed.netloc and parsed.netloc.lower() != "localhost":
+            path = "//" + parsed.netloc + path
+        if (
+            len(path) >= 3
+            and path[0] == "/"
+            and path[1].isalpha()
+            and path[2] == ":"
+        ):
+            path = path[1:]
+        path = path.replace("/", "\\")
+    try:
+        path = os.path.realpath(path)
+    except OSError:
+        path = os.path.abspath(path)
+    return os.path.normcase(path)
+
+
 def wait_for_publish(process, expected_uris):
     received = {}
-    expected = set(expected_uris)
-    while not expected.issubset(received):
+    expected_keys = {uri_path_key(uri) for uri in expected_uris}
+    while not expected_keys.issubset(received):
         message = read_message(process)
         if message.get("method") != "textDocument/publishDiagnostics":
             raise AssertionError(f"unexpected message: {message}")
         uri = message["params"]["uri"]
-        received[uri] = message["params"]["diagnostics"]
-    return received
+        received[uri_path_key(uri)] = message["params"]["diagnostics"]
+    return {uri: received[uri_path_key(uri)] for uri in expected_uris}
 
 
 def send_shutdown_and_exit(process, request_id=100):
