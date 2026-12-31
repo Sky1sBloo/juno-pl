@@ -28,6 +28,7 @@ class Transport {
     ReadResult read();
     bool write(const nlohmann::json &message);
     void log(std::string_view message);
+    bool waitForInput(int timeoutMs);
 
   private:
     std::istream &mIn;

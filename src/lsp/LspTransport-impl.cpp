@@ -10,6 +10,15 @@ module;
 #include <string>
 #include <string_view>
 
+#ifndef _WIN32
+#include <cerrno>
+#include <cstdio>
+#include <poll.h>
+#include <unistd.h>
+#else
+#include <windows.h>
+#endif
+
 module junopl.lsp.transport;
 
 namespace JunoPL::Lsp {
@@ -120,6 +129,49 @@ bool Transport::write(const nlohmann::json &message) {
 void Transport::log(std::string_view message) {
     mLog << "[juno-pl-lsp] " << message << '\n';
     mLog.flush();
+}
+
+bool Transport::waitForInput(int timeoutMs) {
+    if (mIn.rdbuf()->in_avail() > 0) {
+        return true;
+    }
+
+#ifdef _WIN32
+    HANDLE handle = GetStdHandle(STD_INPUT_HANDLE);
+    if (handle == nullptr || handle == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    const ULONGLONG start = GetTickCount64();
+    while (true) {
+        DWORD available = 0;
+        if (PeekNamedPipe(handle, nullptr, 0, nullptr, &available, nullptr)) {
+            if (available > 0) {
+                return true;
+            }
+        } else {
+            const DWORD waitTime =
+                timeoutMs < 0 ? INFINITE : static_cast<DWORD>(timeoutMs);
+            return WaitForSingleObject(handle, waitTime) == WAIT_OBJECT_0;
+        }
+        if (timeoutMs == 0) {
+            return false;
+        }
+        if (timeoutMs > 0 &&
+            static_cast<int>(GetTickCount64() - start) >= timeoutMs) {
+            return false;
+        }
+        Sleep(1);
+    }
+#else
+    pollfd descriptor{};
+    descriptor.fd = STDIN_FILENO;
+    descriptor.events = POLLIN;
+    const int result = ::poll(&descriptor, 1, timeoutMs);
+    if (result <= 0) {
+        return false;
+    }
+    return (descriptor.revents & (POLLIN | POLLHUP | POLLERR)) != 0;
+#endif
 }
 
 }
