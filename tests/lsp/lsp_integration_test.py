@@ -94,6 +94,8 @@ def test_lifecycle_and_unknown_method(binary):
         assert "." in triggers, completion
         assert '"' in triggers, completion
         assert "(" in triggers, completion
+        assert capabilities.get("hoverProvider") is True, capabilities
+        assert capabilities.get("definitionProvider") is True, capabilities
 
         send(process, {"jsonrpc": "2.0", "method": "initialized", "params": {}})
 
@@ -609,6 +611,209 @@ def test_completion_contexts_and_sockets_mod(binary):
             raise
 
 
+def request_hover(process, uri, line, character, request_id):
+    send(
+        process,
+        {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "textDocument/hover",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        },
+    )
+    response = read_response(process, request_id)
+    assert "error" not in response, response
+    return response["result"]
+
+
+def request_definition(process, uri, line, character, request_id):
+    send(
+        process,
+        {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        },
+    )
+    response = read_response(process, request_id)
+    assert "error" not in response, response
+    result = response["result"]
+    if result is None:
+        return []
+    return result if isinstance(result, list) else [result]
+
+
+def hover_markdown(hover):
+    assert hover is not None, "expected hover result"
+    contents = hover["contents"]
+    if isinstance(contents, dict):
+        assert contents.get("kind") == "markdown", contents
+        return contents["value"]
+    return contents
+
+
+def test_hover_and_definition(binary):
+    with tempfile.TemporaryDirectory(prefix="juno-lsp-hover-def-") as temp:
+        root = pathlib.Path(temp)
+        (root / "config.json").write_text(
+            '{"outputDir": "out"}', encoding="utf-8"
+        )
+        main_path = root / "main.juno"
+        lib_path = root / "lib.juno"
+        text = (
+            "program test;\n"
+            'import "lib.juno";\n'
+            "/// Top value.\n"
+            "var top = 1;\n"
+            "instr greet(who) {\n"
+            "  var local = who;\n"
+            "  do Game.delay(local);\n"
+            "}\n"
+            "on start(param) {\n"
+            "  var x = 2;\n"
+            "  var use = x + param + top;\n"
+            "}\n"
+            "on update() {\n"
+            "  var x = 3;\n"
+            "  var outer = x;\n"
+            "}\n"
+        )
+        main_path.write_text(text, encoding="utf-8")
+        lib_path.write_text(
+            "program lib;\nvar imported = 2;\n", encoding="utf-8"
+        )
+        uri = main_path.as_uri()
+        lib_uri = lib_path.as_uri()
+
+        process = start_server(binary)
+        try:
+            initialize(process, root.as_uri())
+            send(
+                process,
+                {
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didOpen",
+                    "params": {
+                        "textDocument": {
+                            "uri": uri,
+                            "languageId": "juno",
+                            "version": 1,
+                            "text": text,
+                        }
+                    },
+                },
+            )
+            wait_for_publish(process, [uri])
+
+            # User symbol hovers: local, parameter, top-level variable.
+            local_hover = request_hover(process, uri, 6, 17, 70)
+            local_text = hover_markdown(local_hover)
+            assert "variable" in local_text, local_text
+            assert "local" in local_text, local_text
+            assert "line 6" in local_text, local_text
+            assert local_hover["range"]["start"] == {
+                "line": 6,
+                "character": 16,
+            }, local_hover
+
+            param_text = hover_markdown(
+                request_hover(process, uri, 10, 17, 71)
+            )
+            assert "parameter" in param_text, param_text
+            assert "param" in param_text, param_text
+            assert "line 9" in param_text, param_text
+
+            top_text = hover_markdown(
+                request_hover(process, uri, 10, 25, 72)
+            )
+            assert "variable" in top_text, top_text
+            assert "top" in top_text, top_text
+            assert "Top value." in top_text, top_text
+            assert "line 4" in top_text, top_text
+
+            # Standard-library hover includes FunctionInfo signatures/docs.
+            delay_text = hover_markdown(
+                request_hover(process, uri, 6, 12, 73)
+            )
+            assert "Game.delay(seconds)" in delay_text, delay_text
+            assert "Pauses the program" in delay_text, delay_text
+
+            # Keyword hover uses metadata one-line help.
+            keyword_text = hover_markdown(
+                request_hover(process, uri, 3, 1, 74)
+            )
+            assert "var" in keyword_text, keyword_text
+            assert "Declares a variable." in keyword_text, keyword_text
+
+            # Shadowed names hover to different declarations.
+            inner_text = hover_markdown(
+                request_hover(process, uri, 10, 12, 75)
+            )
+            assert "line 10" in inner_text, inner_text
+            outer_text = hover_markdown(
+                request_hover(process, uri, 14, 14, 76)
+            )
+            assert "line 14" in outer_text, outer_text
+            assert inner_text != outer_text
+
+            # Definition: local, parameter token, top-level declaration.
+            local_def = request_definition(process, uri, 6, 17, 77)
+            assert len(local_def) == 1, local_def
+            assert uri_path_key(local_def[0]["uri"]) == uri_path_key(uri)
+            assert local_def[0]["range"] == {
+                "start": {"line": 5, "character": 2},
+                "end": {"line": 5, "character": 5},
+            }, local_def
+
+            param_def = request_definition(process, uri, 10, 17, 78)
+            assert len(param_def) == 1, param_def
+            assert param_def[0]["range"] == {
+                "start": {"line": 8, "character": 9},
+                "end": {"line": 8, "character": 14},
+            }, param_def
+
+            top_def = request_definition(process, uri, 10, 25, 79)
+            assert len(top_def) == 1, top_def
+            assert top_def[0]["range"]["start"] == {
+                "line": 3,
+                "character": 0,
+            }, top_def
+
+            # Shadowed names go to their respective declarations.
+            inner_def = request_definition(process, uri, 10, 12, 80)
+            assert len(inner_def) == 1, inner_def
+            assert inner_def[0]["range"]["start"]["line"] == 9, inner_def
+            outer_def = request_definition(process, uri, 14, 14, 81)
+            assert len(outer_def) == 1, outer_def
+            assert outer_def[0]["range"]["start"]["line"] == 13, outer_def
+
+            # Stdlib calls have no source definition.
+            assert request_definition(process, uri, 6, 12, 82) == []
+
+            # Import string resolves to the imported file.
+            import_def = request_definition(process, uri, 1, 10, 83)
+            assert len(import_def) == 1, import_def
+            assert uri_path_key(import_def[0]["uri"]) == uri_path_key(lib_uri)
+            assert import_def[0]["range"]["start"] == {
+                "line": 0,
+                "character": 0,
+            }, import_def
+
+            send_shutdown_and_exit(process, request_id=90)
+        except BaseException:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            raise
+
+
 def main():
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <juno-pl-lsp-binary>", file=sys.stderr)
@@ -620,6 +825,7 @@ def main():
     test_imports_overlay_and_config(binary)
     test_sockets_mod_disabled_config_diagnostic(binary)
     test_completion_contexts_and_sockets_mod(binary)
+    test_hover_and_definition(binary)
     print("juno-pl-lsp integration tests passed")
     return 0
 

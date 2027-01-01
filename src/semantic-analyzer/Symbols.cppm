@@ -30,7 +30,8 @@ export struct Symbol {
     std::string docs;
     // Location of the declared identifier itself. `declaredAt` points at the
     // construct's leading token (`var`, `instr`, ...), while this points at
-    // the name the user sees.
+    // the name the user sees. For parameters both point at the parameter
+    // token.
     SourceLocation nameLoc;
 };
 

@@ -285,7 +285,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                             i < event.paramLocs.size() ? event.paramLocs[i]
                                                        : event.identifierLoc;
                         declare(Symbol{event.params[i], Symbol::Kind::Parameter,
-                                       0, event.loc, {}, {}, {}, loc});
+                                       0, loc, {}, {}, {}, loc});
                     }
                     declareBuiltinList(
                         std::string(kDataName),
@@ -302,7 +302,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                             i < recv.paramLocs.size() ? recv.paramLocs[i]
                                                       : recv.loc;
                         declare(Symbol{recv.params[i], Symbol::Kind::Parameter,
-                                       0, recv.loc, {}, {}, {}, loc});
+                                       0, loc, {}, {}, {}, loc});
                     }
                     declareBuiltinList(
                         std::string(kDataName), recv.loc,
@@ -317,7 +317,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                             i < func.paramLocs.size() ? func.paramLocs[i]
                                                       : func.identifierLoc;
                         declare(Symbol{func.params[i], Symbol::Kind::Parameter,
-                                       0, func.loc, {}, {}, {}, loc});
+                                       0, loc, {}, {}, {}, loc});
                     }
                     visitBody(func.body);
                     popScope();
@@ -337,7 +337,7 @@ void SemanticAnalyzer::run(const RootNode &root,
                             i < expr.paramLocs.size() ? expr.paramLocs[i]
                                                       : expr.identifierLoc;
                         declare(Symbol{expr.params[i], Symbol::Kind::Parameter,
-                                       0, expr.loc, {}, {}, {}, loc});
+                                       0, loc, {}, {}, {}, loc});
                     }
                     if (expr.expression) {
                         visitExpression(*expr.expression);

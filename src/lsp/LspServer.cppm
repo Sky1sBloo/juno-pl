@@ -41,6 +41,9 @@ class Server {
     void handleDidClose(const nlohmann::json &params);
     void handleCompletion(const nlohmann::json &id,
                           const nlohmann::json &params);
+    void handlePositionRequest(const nlohmann::json &id,
+                               const nlohmann::json &params,
+                               bool definition);
     void scheduleAnalysis(const std::string &pathKey);
     void flushDueAnalyses();
     void flushAllPendingAnalyses();
