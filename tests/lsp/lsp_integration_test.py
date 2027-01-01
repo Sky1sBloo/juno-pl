@@ -88,6 +88,12 @@ def test_lifecycle_and_unknown_method(binary):
         assert "error" not in response, response
         capabilities = response["result"]["capabilities"]
         assert capabilities["textDocumentSync"] == 1, capabilities
+        completion = capabilities.get("completionProvider")
+        assert completion is not None, capabilities
+        triggers = completion.get("triggerCharacters", [])
+        assert "." in triggers, completion
+        assert '"' in triggers, completion
+        assert "(" in triggers, completion
 
         send(process, {"jsonrpc": "2.0", "method": "initialized", "params": {}})
 
@@ -489,6 +495,120 @@ def test_sockets_mod_disabled_config_diagnostic(binary):
             raise
 
 
+def read_response(process, request_id):
+    while True:
+        message = read_message(process)
+        if message.get("id") == request_id:
+            return message
+        if message.get("method") == "textDocument/publishDiagnostics":
+            continue
+        raise AssertionError(f"unexpected message: {message}")
+
+
+def request_completion(process, uri, line, character, request_id):
+    send(
+        process,
+        {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "textDocument/completion",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        },
+    )
+    response = read_response(process, request_id)
+    assert "error" not in response, response
+    result = response["result"]
+    return result["items"] if isinstance(result, dict) else result
+
+
+def test_completion_contexts_and_sockets_mod(binary):
+    with tempfile.TemporaryDirectory(prefix="juno-lsp-completion-") as temp:
+        root = pathlib.Path(temp)
+        (root / "config.json").write_text(
+            '{"outputDir": "out", "socketsMod": false}', encoding="utf-8"
+        )
+        main_path = root / "main.juno"
+        main_path.write_text("program test;", encoding="utf-8")
+        uri = main_path.as_uri()
+
+        process = start_server(binary)
+        try:
+            initialize(process, root.as_uri())
+            text = (
+                "program test;\n"
+                "var top = 1;\n"
+                "instr greet(who) {\n"
+                "}\n"
+                "on start(param) {\n"
+                "  var local = 1;\n"
+                "  do Game.delay(1);\n"
+                "  do Socket.start(10809, 2048);\n"
+                "  var x = local;\n"
+                "}\n"
+            )
+            send(
+                process,
+                {
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didOpen",
+                    "params": {
+                        "textDocument": {
+                            "uri": uri,
+                            "languageId": "juno",
+                            "version": 1,
+                            "text": text,
+                        }
+                    },
+                },
+            )
+            wait_for_publish(process, [uri])
+
+            # Qualified instruction completion, replacing the current prefix.
+            items = request_completion(process, uri, 6, 15, 50)
+            by_label = {item["label"]: item for item in items}
+            assert "delay" in by_label, by_label.keys()
+            delay = by_label["delay"]
+            assert delay["kind"] == 3, delay
+            assert "Game.delay" in delay["detail"], delay
+            assert delay["documentation"], delay
+            edit = delay["textEdit"]
+            assert edit["newText"] == "delay", edit
+            assert edit["range"]["start"] == {"line": 6, "character": 10}, edit
+            assert edit["range"]["end"] == {"line": 6, "character": 15}, edit
+
+            # Expression completion includes locals/params/top-level/exprs.
+            items = request_completion(process, uri, 8, 10, 51)
+            labels = {item["label"] for item in items}
+            assert {"local", "param", "top", "data", "true", "false"} <= labels, labels
+
+            # socketsMod=false hides Socket.*.
+            items = request_completion(process, uri, 7, 13, 52)
+            assert items == [], items
+
+            # Turning socketsMod on makes Socket instructions available.
+            (root / "config.json").write_text(
+                '{"outputDir": "out", "socketsMod": true}', encoding="utf-8"
+            )
+            items = request_completion(process, uri, 7, 13, 53)
+            labels = {item["label"] for item in items}
+            assert {"start", "send", "stop"} <= labels, labels
+
+            assert "greet" in {
+                item["label"]
+                for item in request_completion(process, uri, 6, 5, 54)
+            }
+
+            send_shutdown_and_exit(process, request_id=55)
+        except BaseException:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            raise
+
+
 def main():
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <juno-pl-lsp-binary>", file=sys.stderr)
@@ -499,6 +619,7 @@ def main():
     test_document_diagnostics_open_change_close(binary)
     test_imports_overlay_and_config(binary)
     test_sockets_mod_disabled_config_diagnostic(binary)
+    test_completion_contexts_and_sockets_mod(binary)
     print("juno-pl-lsp integration tests passed")
     return 0
 

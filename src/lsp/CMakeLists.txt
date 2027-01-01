@@ -25,6 +25,7 @@ target_sources(juno-pl-lsp
 target_link_libraries(juno-pl-lsp
     PRIVATE
         juno-pl-lsp-position
+        juno-pl-lsp-completion
         juno-pl-common
         juno-pl-lexer
         juno-pl-parser
@@ -40,3 +41,24 @@ target_link_libraries(juno-pl-lsp
         nlohmann_json
 )
 target_compile_features(juno-pl-lsp PRIVATE cxx_std_23)
+
+add_library(juno-pl-lsp-completion)
+target_sources(juno-pl-lsp-completion
+    PUBLIC
+        FILE_SET CXX_MODULES
+        FILES
+            Completion.cppm
+    PRIVATE
+        Completion-impl.cpp
+)
+target_link_libraries(juno-pl-lsp-completion
+    PUBLIC
+        juno-pl-semantic-analyzer
+    PRIVATE
+        juno-pl-common
+        juno-pl-lexer
+        juno-pl-stl
+        juno-pl-metadata
+        juno-pl-diagnostics
+)
+target_compile_features(juno-pl-lsp-completion PUBLIC cxx_std_23)

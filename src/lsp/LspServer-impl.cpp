@@ -23,6 +23,7 @@ import junopl.config;
 import junopl.diagnostics.diagnostic;
 import junopl.diagnostics.sourcefile;
 import junopl.filesystemsource;
+import junopl.lsp.completion;
 import junopl.lsp.position;
 import junopl.lsp.transport;
 import junopl.moduleloader;
@@ -207,6 +208,32 @@ std::filesystem::path configStartDirectory(
 }
 }
 
+std::vector<std::string> sourceLinesFor(const std::string &text) {
+    std::vector<std::string> lines;
+    if (text.empty()) {
+        lines.emplace_back();
+        return lines;
+    }
+    std::size_t start = 0;
+    while (start < text.size()) {
+        const std::size_t end = text.find('\n', start);
+        const std::size_t stop = end == std::string::npos ? text.size() : end;
+        std::string line = text.substr(start, stop - start);
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        lines.push_back(std::move(line));
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    if (!text.empty() && text.back() == '\n') {
+        lines.emplace_back();
+    }
+    return lines;
+}
+
 Server::Server(Transport &transport) : mTransport(transport) {}
 
 int Server::run() {
@@ -300,6 +327,11 @@ void Server::handleRequest(const nlohmann::json &id, const std::string &method,
             {"capabilities",
              {
                  {"textDocumentSync", 1}, // TextDocumentSyncKind::Full
+                 {"completionProvider",
+                  {
+                      {"triggerCharacters", {".", "\"", "("}},
+                      {"resolveProvider", false},
+                  }},
              }},
             {"serverInfo",
              {
@@ -308,6 +340,16 @@ void Server::handleRequest(const nlohmann::json &id, const std::string &method,
              }},
         };
         sendResult(id, std::move(result));
+        return;
+    }
+
+    if (method == "textDocument/completion") {
+        handleCompletion(id, params);
+        return;
+    }
+
+    if (method == "completionItem/resolve") {
+        sendResult(id, params);
         return;
     }
 
@@ -347,6 +389,147 @@ void Server::handleNotification(const std::string &method,
     if (method == "textDocument/didClose") {
         handleDidClose(params);
         return;
+    }
+}
+
+void Server::handleCompletion(const nlohmann::json &id,
+                              const nlohmann::json &params) {
+    auto emptyResult = [&]() {
+        sendResult(id, {{"isIncomplete", false}, {"items", nlohmann::json::array()}});
+    };
+    if (!params.is_object() || !params.contains("textDocument") ||
+        !params.at("textDocument").is_object() ||
+        !params.contains("position") || !params.at("position").is_object()) {
+        emptyResult();
+        return;
+    }
+    const auto &textDocument = params.at("textDocument");
+    if (!textDocument.contains("uri") || !textDocument.at("uri").is_string()) {
+        emptyResult();
+        return;
+    }
+    const auto &position = params.at("position");
+    if (!position.contains("line") || !position.at("line").is_number_integer() ||
+        !position.contains("character") ||
+        !position.at("character").is_number_integer()) {
+        emptyResult();
+        return;
+    }
+
+    const std::string uri = textDocument.at("uri").get<std::string>();
+    const auto parsedPath = pathFromUri(uri);
+    if (!parsedPath) {
+        emptyResult();
+        return;
+    }
+    const std::filesystem::path documentPath = normalizePath(*parsedPath);
+    const std::string key = documentPath.string();
+
+    std::string text;
+    if (const auto found = mDocuments.find(key); found != mDocuments.end()) {
+        text = found->second.text;
+    } else {
+        FileSystemSource fileSystem;
+        auto read = fileSystem.readText(documentPath);
+        if (!read.has_value()) {
+            emptyResult();
+            return;
+        }
+        text = *read;
+    }
+
+    const int lspLine = position.at("line").get<int>();
+    const int lspCharacter = position.at("character").get<int>();
+    const auto lines = sourceLinesFor(text);
+    if (lspLine < 0 || static_cast<std::size_t>(lspLine) >= lines.size()) {
+        emptyResult();
+        return;
+    }
+    const int byteColumn =
+        utf16ColumnToByte(lines, lspLine, std::max(0, lspCharacter));
+
+    try {
+        Config config;
+        const auto startDir =
+            mWorkspaceRoot ? *mWorkspaceRoot : documentPath.parent_path();
+        const auto configResult = loadConfig(startDir);
+        if (!configResult) {
+            mTransport.log("config error: " + configResult.error());
+        } else {
+            config = *configResult;
+        }
+
+        FileSystemSource fileSystem;
+        OverlaySource overlay(fileSystem);
+        for (const auto &[_, openDocument] : mDocuments) {
+            overlay.setText(openDocument.path, openDocument.text);
+        }
+        overlay.setText(documentPath, text);
+
+        ModuleLoader loader(overlay);
+        auto loadResult = loader.load(documentPath);
+
+        SemanticAnalyzer analyzer;
+        if (loadResult.root) {
+            analyzer.collect(*loadResult.root, loadResult.files,
+                             config.socketsMod);
+        }
+
+        int fileId = 0;
+        for (std::size_t i = 0; i < loadResult.files.size(); ++i) {
+            if (normalizePath(loadResult.files[i].path) == documentPath) {
+                fileId = static_cast<int>(i);
+                break;
+            }
+        }
+
+        CompletionInput input;
+        input.text = text;
+        input.documentPath = documentPath;
+        input.workspaceRoot = mWorkspaceRoot;
+        input.line = lspLine;
+        input.byteColumn = byteColumn;
+        input.socketsMod = config.socketsMod;
+        input.analyzer = &analyzer;
+        input.fileId = fileId;
+
+        const auto items = complete(input);
+        nlohmann::json jsonItems = nlohmann::json::array();
+        for (const auto &item : items) {
+            const int startChar =
+                byteColumnToUtf16(lines, item.replaceLine,
+                                  item.replaceStartByte);
+            const int endChar =
+                byteColumnToUtf16(lines, item.replaceLine, item.replaceEndByte);
+            jsonItems.push_back(
+                {{"label", item.label},
+                 {"kind", static_cast<int>(item.kind)},
+                 {"detail", item.detail},
+                 {"documentation", item.documentation},
+                 {"insertText", item.insertText},
+                 {"insertTextFormat", item.isSnippet ? 2 : 1},
+                 {"sortText", item.sortText},
+                 {"textEdit",
+                  {
+                      {"range",
+                       {
+                           {"start",
+                            {{"line", item.replaceLine},
+                             {"character", startChar}}},
+                           {"end",
+                            {{"line", item.replaceLine},
+                             {"character", endChar}}},
+                       }},
+                      {"newText", item.insertText},
+                  }}});
+        }
+        sendResult(id, {{"isIncomplete", false}, {"items", jsonItems}});
+    } catch (const std::exception &error) {
+        mTransport.log(std::string("completion failed: ") + error.what());
+        emptyResult();
+    } catch (...) {
+        mTransport.log("completion failed with unknown error");
+        emptyResult();
     }
 }
 
