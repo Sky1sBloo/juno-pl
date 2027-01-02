@@ -74,6 +74,7 @@ target_sources(juno-pl-lsp-symbols
     PRIVATE
         SymbolFeatures-impl.cpp
         SignatureHelp-impl.cpp
+        DocumentFeatures-impl.cpp
 )
 target_link_libraries(juno-pl-lsp-symbols
     PUBLIC

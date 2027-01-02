@@ -337,6 +337,8 @@ void Server::handleRequest(const nlohmann::json &id, const std::string &method,
                   {
                       {"triggerCharacters", {"(", ","}},
                   }},
+                 {"documentSymbolProvider", true},
+                 {"foldingRangeProvider", true},
                  {"hoverProvider", true},
                  {"definitionProvider", true},
              }},
@@ -357,6 +359,16 @@ void Server::handleRequest(const nlohmann::json &id, const std::string &method,
 
     if (method == "textDocument/signatureHelp") {
         handleSignatureHelp(id, params);
+        return;
+    }
+
+    if (method == "textDocument/documentSymbol") {
+        handleDocumentSymbol(id, params);
+        return;
+    }
+
+    if (method == "textDocument/foldingRange") {
+        handleFoldingRange(id, params);
         return;
     }
 
@@ -689,6 +701,201 @@ void Server::handleSignatureHelp(const nlohmann::json &id,
         emptyResult();
     } catch (...) {
         mTransport.log("signature help failed with unknown error");
+        emptyResult();
+    }
+}
+
+void Server::handleDocumentSymbol(const nlohmann::json &id,
+                                  const nlohmann::json &params) {
+    auto emptyResult = [&]() { sendResult(id, nlohmann::json::array()); };
+    if (!params.is_object() || !params.contains("textDocument") ||
+        !params.at("textDocument").is_object()) {
+        emptyResult();
+        return;
+    }
+    const auto &textDocument = params.at("textDocument");
+    if (!textDocument.contains("uri") || !textDocument.at("uri").is_string()) {
+        emptyResult();
+        return;
+    }
+
+    const std::string uri = textDocument.at("uri").get<std::string>();
+    const auto parsedPath = pathFromUri(uri);
+    if (!parsedPath) {
+        emptyResult();
+        return;
+    }
+    const std::filesystem::path documentPath = normalizePath(*parsedPath);
+    const std::string key = documentPath.string();
+
+    std::string text;
+    if (const auto found = mDocuments.find(key); found != mDocuments.end()) {
+        text = found->second.text;
+    } else {
+        FileSystemSource fileSystem;
+        auto read = fileSystem.readText(documentPath);
+        if (!read.has_value()) {
+            emptyResult();
+            return;
+        }
+        text = *read;
+    }
+
+    auto rangeToJson = [](const Range &range) {
+        return nlohmann::json{
+            {"start",
+             {{"line", range.start.line},
+              {"character", range.start.character}}},
+            {"end",
+             {{"line", range.end.line},
+              {"character", range.end.character}}},
+        };
+    };
+
+    try {
+        FileSystemSource fileSystem;
+        OverlaySource overlay(fileSystem);
+        for (const auto &[_, openDocument] : mDocuments) {
+            overlay.setText(openDocument.path, openDocument.text);
+        }
+        overlay.setText(documentPath, text);
+
+        ModuleLoader loader(overlay);
+        auto loadResult = loader.load(documentPath);
+
+        int fileId = 0;
+        for (std::size_t i = 0; i < loadResult.files.size(); ++i) {
+            if (normalizePath(loadResult.files[i].path) == documentPath) {
+                fileId = static_cast<int>(i);
+                break;
+            }
+        }
+
+        FeatureInput input;
+        input.text = text;
+        input.documentPath = documentPath;
+        input.fileId = fileId;
+        input.root = loadResult.root.get();
+        input.files = &loadResult.files;
+
+        const auto symbols = documentSymbols(input);
+        auto symbolToJson = [&](const auto &self,
+                                const DocumentSymbolResult &symbol)
+            -> nlohmann::json {
+            nlohmann::json entry = {
+                {"name", symbol.name},
+                {"kind", static_cast<int>(symbol.kind)},
+                {"range", rangeToJson(symbol.range)},
+                {"selectionRange", rangeToJson(symbol.selectionRange)},
+            };
+            if (!symbol.detail.empty()) {
+                entry["detail"] = symbol.detail;
+            }
+            if (!symbol.children.empty()) {
+                nlohmann::json children = nlohmann::json::array();
+                for (const auto &child : symbol.children) {
+                    children.push_back(self(self, child));
+                }
+                entry["children"] = std::move(children);
+            }
+            return entry;
+        };
+
+        nlohmann::json items = nlohmann::json::array();
+        for (const auto &symbol : symbols) {
+            items.push_back(symbolToJson(symbolToJson, symbol));
+        }
+        sendResult(id, std::move(items));
+    } catch (const std::exception &error) {
+        mTransport.log(std::string("document symbols failed: ") +
+                       error.what());
+        emptyResult();
+    } catch (...) {
+        mTransport.log("document symbols failed with unknown error");
+        emptyResult();
+    }
+}
+
+void Server::handleFoldingRange(const nlohmann::json &id,
+                                const nlohmann::json &params) {
+    auto emptyResult = [&]() { sendResult(id, nlohmann::json::array()); };
+    if (!params.is_object() || !params.contains("textDocument") ||
+        !params.at("textDocument").is_object()) {
+        emptyResult();
+        return;
+    }
+    const auto &textDocument = params.at("textDocument");
+    if (!textDocument.contains("uri") || !textDocument.at("uri").is_string()) {
+        emptyResult();
+        return;
+    }
+
+    const std::string uri = textDocument.at("uri").get<std::string>();
+    const auto parsedPath = pathFromUri(uri);
+    if (!parsedPath) {
+        emptyResult();
+        return;
+    }
+    const std::filesystem::path documentPath = normalizePath(*parsedPath);
+    const std::string key = documentPath.string();
+
+    std::string text;
+    if (const auto found = mDocuments.find(key); found != mDocuments.end()) {
+        text = found->second.text;
+    } else {
+        FileSystemSource fileSystem;
+        auto read = fileSystem.readText(documentPath);
+        if (!read.has_value()) {
+            emptyResult();
+            return;
+        }
+        text = *read;
+    }
+
+    try {
+        FileSystemSource fileSystem;
+        OverlaySource overlay(fileSystem);
+        for (const auto &[_, openDocument] : mDocuments) {
+            overlay.setText(openDocument.path, openDocument.text);
+        }
+        overlay.setText(documentPath, text);
+
+        ModuleLoader loader(overlay);
+        auto loadResult = loader.load(documentPath);
+
+        int fileId = 0;
+        for (std::size_t i = 0; i < loadResult.files.size(); ++i) {
+            if (normalizePath(loadResult.files[i].path) == documentPath) {
+                fileId = static_cast<int>(i);
+                break;
+            }
+        }
+
+        FeatureInput input;
+        input.text = text;
+        input.documentPath = documentPath;
+        input.fileId = fileId;
+        input.root = loadResult.root.get();
+        input.files = &loadResult.files;
+
+        const auto ranges = foldingRanges(input);
+        nlohmann::json items = nlohmann::json::array();
+        for (const auto &range : ranges) {
+            nlohmann::json entry = {
+                {"startLine", range.startLine},
+                {"endLine", range.endLine},
+            };
+            if (!range.kind.empty()) {
+                entry["kind"] = range.kind;
+            }
+            items.push_back(std::move(entry));
+        }
+        sendResult(id, std::move(items));
+    } catch (const std::exception &error) {
+        mTransport.log(std::string("folding ranges failed: ") + error.what());
+        emptyResult();
+    } catch (...) {
+        mTransport.log("folding ranges failed with unknown error");
         emptyResult();
     }
 }

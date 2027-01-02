@@ -38,6 +38,30 @@ struct FeatureInput {
     const SemanticAnalyzer *analyzer = nullptr;
     const std::vector<SourceFile> *files = nullptr;
     const std::vector<ImportEdge> *imports = nullptr;
+    const RootNode *root = nullptr;
+};
+
+/** LSP SymbolKind values used for Juno declarations. */
+enum class SymbolKind : int {
+    Function = 12,
+    Variable = 13,
+    Array = 18,
+    Event = 24,
+};
+
+struct DocumentSymbolResult {
+    std::string name;
+    std::string detail;
+    SymbolKind kind = SymbolKind::Variable;
+    Range range;
+    Range selectionRange;
+    std::vector<DocumentSymbolResult> children;
+};
+
+struct FoldingRangeResult {
+    int startLine = 0;
+    int endLine = 0;
+    std::string kind;
 };
 
 struct SignatureHelpParameter {
@@ -85,5 +109,20 @@ resolve user-defined callables through the semantic analyzer. Returns
 std::nullopt outside a call or when the callee cannot be resolved.
 */
 std::optional<SignatureHelpResult> signatureHelpAt(const FeatureInput &input);
+
+/**
+Returns a hierarchical outline of the declarations in the document at
+`input.fileId`. Top-level `var`, `list`, `instr`, `expr`, `on`, and `receive`
+declarations become symbols; local `var`/`list` declarations inside callable
+and control-flow bodies become children of their enclosing callable. Ranges and
+selection ranges use UTF-16 columns.
+*/
+std::vector<DocumentSymbolResult> documentSymbols(const FeatureInput &input);
+
+/**
+Returns folding ranges for declaration bodies, control-flow blocks, and
+multi-line or consecutive comment groups in the document at `input.fileId`.
+*/
+std::vector<FoldingRangeResult> foldingRanges(const FeatureInput &input);
 
 } // namespace JunoPL::Lsp

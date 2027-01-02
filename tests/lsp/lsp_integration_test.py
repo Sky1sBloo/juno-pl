@@ -99,6 +99,8 @@ def test_lifecycle_and_unknown_method(binary):
         signature_triggers = signature_help.get("triggerCharacters", [])
         assert "(" in signature_triggers, signature_help
         assert "," in signature_triggers, signature_help
+        assert capabilities.get("documentSymbolProvider") is True, capabilities
+        assert capabilities.get("foldingRangeProvider") is True, capabilities
         assert capabilities.get("hoverProvider") is True, capabilities
         assert capabilities.get("definitionProvider") is True, capabilities
 
@@ -854,6 +856,176 @@ def test_signature_help(binary):
             raise
 
 
+def request_document_symbols(process, uri, request_id):
+    send(
+        process,
+        {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "textDocument/documentSymbol",
+            "params": {"textDocument": {"uri": uri}},
+        },
+    )
+    response = read_response(process, request_id)
+    assert "error" not in response, response
+    return response["result"]
+
+
+def request_folding_ranges(process, uri, request_id):
+    send(
+        process,
+        {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "textDocument/foldingRange",
+            "params": {"textDocument": {"uri": uri}},
+        },
+    )
+    response = read_response(process, request_id)
+    assert "error" not in response, response
+    return response["result"]
+
+
+def test_document_symbols_and_folding_ranges(binary):
+    with tempfile.TemporaryDirectory(prefix="juno-lsp-outline-") as temp:
+        root = pathlib.Path(temp)
+        main_path = root / "main.juno"
+        text = (
+            "program test;\n"                          # 0
+            "\n"                                       # 1
+            "var counter = 0;\n"                       # 2
+            "list names = [\"a\", \"b\"];\n"           # 3
+            "\n"                                       # 4
+            "/// Greets someone.\n"                    # 5
+            "instr greet(who, times) {\n"             # 6
+            "  var message = \"héllo\";\n"             # 7
+            "  if (times > 0) {\n"                    # 8
+            "    var local = 1;\n"                    # 9
+            "  }\n"                                    # 10
+            "}\n"                                      # 11
+            "\n"                                       # 12
+            "/* block\n"                               # 13
+            "   comment */\n"                          # 14
+            "expr twice(value) value + value;\n"       # 15
+            "\n"                                       # 16
+            "on start(param) {\n"                      # 17
+            "  // one\n"                               # 18
+            "  // two\n"                               # 19
+            "  var inner = param;\n"                   # 20
+            "}\n"                                      # 21
+            "\n"                                       # 22
+            "receive 3000(data) {\n"                   # 23
+            "  var incoming = data;\n"                 # 24
+            "}\n"                                      # 25
+        )
+        main_path.write_text(text, encoding="utf-8")
+        uri = main_path.as_uri()
+
+        process = start_server(binary)
+        try:
+            initialize(process, root.as_uri())
+            send(
+                process,
+                {
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didOpen",
+                    "params": {
+                        "textDocument": {
+                            "uri": uri,
+                            "languageId": "juno",
+                            "version": 1,
+                            "text": text,
+                        }
+                    },
+                },
+            )
+            wait_for_publish(process, [uri])
+
+            symbols = request_document_symbols(process, uri, 120)
+            assert [symbol["name"] for symbol in symbols] == [
+                "counter",
+                "names",
+                "greet",
+                "twice",
+                "start",
+                "receive 3000",
+            ], symbols
+            assert symbols[0]["kind"] == 13, symbols[0]
+            assert symbols[0]["detail"] == "var", symbols[0]
+            assert symbols[0]["range"]["start"] == {
+                "line": 2,
+                "character": 0,
+            }, symbols[0]
+            assert symbols[0]["selectionRange"] == {
+                "start": {"line": 2, "character": 4},
+                "end": {"line": 2, "character": 11},
+            }, symbols[0]
+            assert symbols[1]["kind"] == 18, symbols[1]
+            assert symbols[1]["detail"] == "list", symbols[1]
+
+            greet = symbols[2]
+            assert greet["kind"] == 12, greet
+            assert greet["detail"] == "instr greet(who, times)", greet
+            assert greet["range"]["start"]["line"] == 6, greet
+            assert greet["range"]["end"] == {
+                "line": 11,
+                "character": 1,
+            }, greet
+            assert greet["selectionRange"] == {
+                "start": {"line": 6, "character": 6},
+                "end": {"line": 6, "character": 11},
+            }, greet
+            assert [child["name"] for child in greet["children"]] == [
+                "message",
+                "local",
+            ], greet
+            message = greet["children"][0]
+            assert message["kind"] == 13, message
+            # UTF-16 columns are used for the range end after "héllo".
+            assert message["range"]["end"] == {
+                "line": 7,
+                "character": 24,
+            }, message
+
+            twice = symbols[3]
+            assert twice["kind"] == 12, twice
+            assert twice["detail"] == "expr twice(value)", twice
+
+            start = symbols[4]
+            assert start["kind"] == 24, start
+            assert start["detail"] == "on start(param)", start
+            assert [child["name"] for child in start["children"]] == [
+                "inner"
+            ], start
+
+            receive = symbols[5]
+            assert receive["kind"] == 24, receive
+            assert receive["detail"] == "receive 3000(data)", receive
+            assert [child["name"] for child in receive["children"]] == [
+                "incoming"
+            ], receive
+
+            folds = request_folding_ranges(process, uri, 121)
+            assert [
+                (fold["startLine"], fold["endLine"], fold.get("kind"))
+                for fold in folds
+            ] == [
+                (6, 11, "region"),
+                (8, 10, "region"),
+                (13, 14, "comment"),
+                (17, 21, "region"),
+                (18, 19, "comment"),
+                (23, 25, "region"),
+            ], folds
+
+            send_shutdown_and_exit(process, request_id=122)
+        except BaseException:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            raise
+
+
 def test_hover_and_definition(binary):
     with tempfile.TemporaryDirectory(prefix="juno-lsp-hover-def-") as temp:
         root = pathlib.Path(temp)
@@ -1021,6 +1193,7 @@ def main():
     test_sockets_mod_disabled_config_diagnostic(binary)
     test_completion_contexts_and_sockets_mod(binary)
     test_signature_help(binary)
+    test_document_symbols_and_folding_ranges(binary)
     test_hover_and_definition(binary)
     print("juno-pl-lsp integration tests passed")
     return 0

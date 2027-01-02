@@ -43,6 +43,10 @@ class Server {
                           const nlohmann::json &params);
     void handleSignatureHelp(const nlohmann::json &id,
                              const nlohmann::json &params);
+    void handleDocumentSymbol(const nlohmann::json &id,
+                              const nlohmann::json &params);
+    void handleFoldingRange(const nlohmann::json &id,
+                            const nlohmann::json &params);
     void handlePositionRequest(const nlohmann::json &id,
                                const nlohmann::json &params,
                                bool definition);
