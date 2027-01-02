@@ -463,6 +463,24 @@ TEST_CASE("Semantic - collect without validation and reset") {
     CHECK(!analyzer.scopes().empty());
 }
 
+TEST_CASE("Semantic - multiple handlers for the same event are allowed") {
+    CHECK(analyze(
+              "program test;\n"
+              "on start() { var first = 1; }\n"
+              "on start() { var second = 2; }\n"
+              "on customEvent(a) { do Game.delay(a); }\n"
+              "on customEvent(a) { do Game.delay(a); }\n")
+              .empty());
+
+    // Event handler names still cannot collide with non-event declarations.
+    auto collision = analyze(
+        "program test;\n"
+        "var start = 1;\n"
+        "on start() { }\n");
+    REQUIRE(collision.size() == 1);
+    CHECK(collision[0].message == "'start' is already declared in this scope");
+}
+
 TEST_CASE("Semantic - orbit script parse") {
     std::string fileHandler;
     fileHandler = (R"(
