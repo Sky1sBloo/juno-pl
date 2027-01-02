@@ -125,24 +125,28 @@ jobs:
       - name: Package binary (Linux)
         if: runner.os == 'Linux'
         run: |
-          mkdir -p dist
+          mkdir -p dist/stage
+          cp "$BUILD_DIR/juno-pl" "$BUILD_DIR/src/lsp/juno-pl-lsp" dist/stage/
           # GITHUB_REF_NAME is "9/merge" for pull requests, which would be
           # treated as a directory separator in the archive path.
           ref_name="${GITHUB_REF_NAME//\//-}"
-          tar -czf "dist/juno-pl-${ref_name}.tar.gz" -C "$BUILD_DIR" juno-pl
+          tar -czf "dist/juno-pl-${ref_name}.tar.gz" -C dist/stage juno-pl juno-pl-lsp
 
       - name: Package binary (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $refName = $env:GITHUB_REF_NAME -replace '/', '-'
-          $exe = Get-ChildItem -Path $env:BUILD_DIR -Recurse -Filter juno-pl.exe |
-            Select-Object -First 1
-          if (-not $exe) {
-            throw "juno-pl.exe not found under $env:BUILD_DIR"
+          New-Item -ItemType Directory -Force -Path dist/stage | Out-Null
+          foreach ($name in @("juno-pl.exe", "juno-pl-lsp.exe")) {
+            $exe = Get-ChildItem -Path $env:BUILD_DIR -Recurse -Filter $name |
+              Select-Object -First 1
+            if (-not $exe) {
+              throw "$name not found under $env:BUILD_DIR"
+            }
+            Copy-Item $exe.FullName dist/stage/
           }
-          Compress-Archive -Path $exe.FullName `
+          $refName = $env:GITHUB_REF_NAME -replace '/', '-'
+          Compress-Archive -Path dist/stage/* `
             -DestinationPath "dist/juno-pl-$refName.zip"
 
       - name: Upload build artifact
