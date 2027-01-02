@@ -94,6 +94,11 @@ def test_lifecycle_and_unknown_method(binary):
         assert "." in triggers, completion
         assert '"' in triggers, completion
         assert "(" in triggers, completion
+        signature_help = capabilities.get("signatureHelpProvider")
+        assert signature_help is not None, capabilities
+        signature_triggers = signature_help.get("triggerCharacters", [])
+        assert "(" in signature_triggers, signature_help
+        assert "," in signature_triggers, signature_help
         assert capabilities.get("hoverProvider") is True, capabilities
         assert capabilities.get("definitionProvider") is True, capabilities
 
@@ -659,6 +664,196 @@ def hover_markdown(hover):
     return contents
 
 
+def request_signature_help(process, uri, line, character, request_id):
+    send(
+        process,
+        {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "textDocument/signatureHelp",
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character},
+            },
+        },
+    )
+    response = read_response(process, request_id)
+    assert "error" not in response, response
+    return response["result"]
+
+
+def position_after(text, needle):
+    index = text.index(needle) + len(needle)
+    prefix = text[:index]
+    line = prefix.count("\n")
+    character = index - (prefix.rfind("\n") + 1)
+    return line, character
+
+
+def test_signature_help(binary):
+    with tempfile.TemporaryDirectory(prefix="juno-lsp-signature-") as temp:
+        root = pathlib.Path(temp)
+        (root / "config.json").write_text(
+            '{"outputDir": "out", "socketsMod": false}', encoding="utf-8"
+        )
+        main_path = root / "main.juno"
+        text = (
+            "program test;\n"
+            "instr greet(who, times) {\n"
+            "  do Game.delay(1);\n"
+            "}\n"
+            "expr twice(value) value + value;\n"
+            "on start(param) {\n"
+            "  do Game.beep(1, 440, 0.5);\n"
+            "  do Game.beep(1, Math.abs(param), 3);\n"
+            "  do Camera.targetOffset(1, 2, 3);\n"
+            "  var x = Math.abs(param);\n"
+            "  var y = twice(param);\n"
+            "  do greet(param, 2);\n"
+            "  do Socket.start(10809, 2048);\n"
+            "}\n"
+        )
+        main_path.write_text(text, encoding="utf-8")
+        uri = main_path.as_uri()
+
+        process = start_server(binary)
+        try:
+            initialize(process, root.as_uri())
+            send(
+                process,
+                {
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didOpen",
+                    "params": {
+                        "textDocument": {
+                            "uri": uri,
+                            "languageId": "juno",
+                            "version": 1,
+                            "text": text,
+                        }
+                    },
+                },
+            )
+            wait_for_publish(process, [uri])
+
+            help_result = request_signature_help(
+                process, uri, *position_after(text, "do Game.delay("), 100
+            )
+            assert help_result is not None, help_result
+            delay = help_result["signatures"][0]
+            assert delay["label"] == "Game.delay(seconds)", delay
+            assert delay["parameters"][0]["label"] == "seconds", delay
+            assert "Pauses the program" in delay["documentation"], delay
+            assert "1 argument" in delay["documentation"], delay
+            assert help_result["activeParameter"] == 0, help_result
+
+            help_result = request_signature_help(
+                process, uri, *position_after(text, "do Game.beep(1, "), 101
+            )
+            assert help_result["activeParameter"] == 1, help_result
+            assert help_result["signatures"][0]["label"] == (
+                "Game.beep(arg1, arg2, arg3)"
+            ), help_result
+
+            help_result = request_signature_help(
+                process,
+                uri,
+                *position_after(text, "do Game.beep(1, Math.abs("),
+                102,
+            )
+            assert help_result["signatures"][0]["label"] == (
+                "Math.abs(arg1)"
+            ), help_result
+            assert help_result["activeParameter"] == 0, help_result
+
+            help_result = request_signature_help(
+                process,
+                uri,
+                *position_after(text, "do Game.beep(1, Math.abs(param), "),
+                103,
+            )
+            assert help_result["signatures"][0]["label"] == (
+                "Game.beep(arg1, arg2, arg3)"
+            ), help_result
+            assert help_result["activeParameter"] == 2, help_result
+
+            help_result = request_signature_help(
+                process,
+                uri,
+                *position_after(text, "do Camera.targetOffset("),
+                104,
+            )
+            assert len(help_result["signatures"]) == 2, help_result
+            assert help_result["activeSignature"] == 0, help_result
+            assert "1 argument or 3 arguments" in (
+                help_result["signatures"][0]["documentation"]
+            ), help_result
+
+            help_result = request_signature_help(
+                process,
+                uri,
+                *position_after(text, "do Camera.targetOffset(1, 2, "),
+                105,
+            )
+            assert help_result["activeSignature"] == 1, help_result
+            assert help_result["activeParameter"] == 2, help_result
+
+            help_result = request_signature_help(
+                process, uri, *position_after(text, "var y = twice("), 106
+            )
+            assert help_result["signatures"][0]["label"] == "twice(value)", (
+                help_result
+            )
+            assert "Arity: 1" in help_result["signatures"][0]["documentation"], (
+                help_result
+            )
+
+            help_result = request_signature_help(
+                process, uri, *position_after(text, "do greet(param, "), 107
+            )
+            greet = help_result["signatures"][0]
+            assert greet["label"] == "greet(who, times)", greet
+            assert [p["label"] for p in greet["parameters"]] == [
+                "who",
+                "times",
+            ], greet
+            assert "Arity: 2" in greet["documentation"], greet
+            assert help_result["activeParameter"] == 1, help_result
+
+            # Not inside a call.
+            assert (
+                request_signature_help(
+                    process, uri, *position_after(text, "do Game.delay(1);"), 108
+                )
+                is None
+            )
+
+            # Socket functions stay hidden while socketsMod is disabled.
+            assert (
+                request_signature_help(
+                    process, uri, *position_after(text, "do Socket.start("), 109
+                )
+                is None
+            )
+            (root / "config.json").write_text(
+                '{"outputDir": "out", "socketsMod": true}', encoding="utf-8"
+            )
+            help_result = request_signature_help(
+                process, uri, *position_after(text, "do Socket.start("), 110
+            )
+            assert help_result is not None, help_result
+            assert help_result["signatures"][0]["label"] == (
+                "Socket.start(arg1, arg2)"
+            ), help_result
+
+            send_shutdown_and_exit(process, request_id=111)
+        except BaseException:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            raise
+
+
 def test_hover_and_definition(binary):
     with tempfile.TemporaryDirectory(prefix="juno-lsp-hover-def-") as temp:
         root = pathlib.Path(temp)
@@ -825,6 +1020,7 @@ def main():
     test_imports_overlay_and_config(binary)
     test_sockets_mod_disabled_config_diagnostic(binary)
     test_completion_contexts_and_sockets_mod(binary)
+    test_signature_help(binary)
     test_hover_and_definition(binary)
     print("juno-pl-lsp integration tests passed")
     return 0

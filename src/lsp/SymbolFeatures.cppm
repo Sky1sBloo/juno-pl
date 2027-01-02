@@ -34,9 +34,29 @@ struct FeatureInput {
     int fileId = 0;
     int line = 0;
     int byteColumn = 0;
+    bool socketsMod = false;
     const SemanticAnalyzer *analyzer = nullptr;
     const std::vector<SourceFile> *files = nullptr;
     const std::vector<ImportEdge> *imports = nullptr;
+};
+
+struct SignatureHelpParameter {
+    std::string label;
+    std::string documentation;
+};
+
+struct SignatureHelpSignature {
+    std::string label;
+    std::string documentation;
+    std::string arities;
+    std::vector<SignatureHelpParameter> parameters;
+};
+
+struct SignatureHelpResult {
+    std::vector<SignatureHelpSignature> signatures;
+    int activeSignature = 0;
+    int activeParameter = 0;
+    std::string arities;
 };
 
 struct DefinitionResult {
@@ -56,5 +76,14 @@ Returns go-to-definition targets for the identifier or import string at
 semantic analyzer; import strings resolve to the imported file.
 */
 std::vector<DefinitionResult> definitionAt(const FeatureInput &input);
+
+/**
+Returns signature help for the innermost call whose argument list contains
+`line`/`byteColumn`. Qualified standard-library calls use the active operation
+context (instruction after `do`, expression otherwise); unqualified calls
+resolve user-defined callables through the semantic analyzer. Returns
+std::nullopt outside a call or when the callee cannot be resolved.
+*/
+std::optional<SignatureHelpResult> signatureHelpAt(const FeatureInput &input);
 
 } // namespace JunoPL::Lsp

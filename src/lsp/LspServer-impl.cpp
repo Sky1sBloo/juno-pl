@@ -333,6 +333,10 @@ void Server::handleRequest(const nlohmann::json &id, const std::string &method,
                       {"triggerCharacters", {".", "\"", "("}},
                       {"resolveProvider", false},
                   }},
+                 {"signatureHelpProvider",
+                  {
+                      {"triggerCharacters", {"(", ","}},
+                  }},
                  {"hoverProvider", true},
                  {"definitionProvider", true},
              }},
@@ -348,6 +352,11 @@ void Server::handleRequest(const nlohmann::json &id, const std::string &method,
 
     if (method == "textDocument/completion") {
         handleCompletion(id, params);
+        return;
+    }
+
+    if (method == "textDocument/signatureHelp") {
+        handleSignatureHelp(id, params);
         return;
     }
 
@@ -542,6 +551,144 @@ void Server::handleCompletion(const nlohmann::json &id,
         emptyResult();
     } catch (...) {
         mTransport.log("completion failed with unknown error");
+        emptyResult();
+    }
+}
+
+void Server::handleSignatureHelp(const nlohmann::json &id,
+                                 const nlohmann::json &params) {
+    auto emptyResult = [&]() { sendResult(id, nullptr); };
+    if (!params.is_object() || !params.contains("textDocument") ||
+        !params.at("textDocument").is_object() ||
+        !params.contains("position") || !params.at("position").is_object()) {
+        emptyResult();
+        return;
+    }
+    const auto &textDocument = params.at("textDocument");
+    if (!textDocument.contains("uri") || !textDocument.at("uri").is_string()) {
+        emptyResult();
+        return;
+    }
+    const auto &position = params.at("position");
+    if (!position.contains("line") || !position.at("line").is_number_integer() ||
+        !position.contains("character") ||
+        !position.at("character").is_number_integer()) {
+        emptyResult();
+        return;
+    }
+
+    const std::string uri = textDocument.at("uri").get<std::string>();
+    const auto parsedPath = pathFromUri(uri);
+    if (!parsedPath) {
+        emptyResult();
+        return;
+    }
+    const std::filesystem::path documentPath = normalizePath(*parsedPath);
+    const std::string key = documentPath.string();
+
+    std::string text;
+    if (const auto found = mDocuments.find(key); found != mDocuments.end()) {
+        text = found->second.text;
+    } else {
+        FileSystemSource fileSystem;
+        auto read = fileSystem.readText(documentPath);
+        if (!read.has_value()) {
+            emptyResult();
+            return;
+        }
+        text = *read;
+    }
+
+    const int lspLine = position.at("line").get<int>();
+    const int lspCharacter = position.at("character").get<int>();
+    const auto lines = sourceLinesFor(text);
+    if (lspLine < 0 || static_cast<std::size_t>(lspLine) >= lines.size()) {
+        emptyResult();
+        return;
+    }
+    const int byteColumn =
+        utf16ColumnToByte(lines, lspLine, std::max(0, lspCharacter));
+
+    try {
+        Config config;
+        const auto startDir =
+            mWorkspaceRoot ? *mWorkspaceRoot : documentPath.parent_path();
+        const auto configResult = loadConfig(startDir);
+        if (!configResult) {
+            mTransport.log("config error: " + configResult.error());
+        } else {
+            config = *configResult;
+        }
+
+        FileSystemSource fileSystem;
+        OverlaySource overlay(fileSystem);
+        for (const auto &[_, openDocument] : mDocuments) {
+            overlay.setText(openDocument.path, openDocument.text);
+        }
+        overlay.setText(documentPath, text);
+
+        ModuleLoader loader(overlay);
+        auto loadResult = loader.load(documentPath);
+
+        SemanticAnalyzer analyzer;
+        if (loadResult.root) {
+            analyzer.collect(*loadResult.root, loadResult.files,
+                             config.socketsMod);
+        }
+
+        int fileId = 0;
+        for (std::size_t i = 0; i < loadResult.files.size(); ++i) {
+            if (normalizePath(loadResult.files[i].path) == documentPath) {
+                fileId = static_cast<int>(i);
+                break;
+            }
+        }
+
+        FeatureInput input;
+        input.text = text;
+        input.documentPath = documentPath;
+        input.fileId = fileId;
+        input.line = lspLine;
+        input.byteColumn = byteColumn;
+        input.socketsMod = config.socketsMod;
+        input.analyzer = &analyzer;
+        input.files = &loadResult.files;
+        input.imports = &loadResult.imports;
+
+        const auto help = signatureHelpAt(input);
+        if (!help.has_value()) {
+            emptyResult();
+            return;
+        }
+
+        nlohmann::json signatures = nlohmann::json::array();
+        for (const auto &signature : help->signatures) {
+            nlohmann::json parameters = nlohmann::json::array();
+            for (const auto &parameter : signature.parameters) {
+                nlohmann::json entry = {{"label", parameter.label}};
+                if (!parameter.documentation.empty()) {
+                    entry["documentation"] = parameter.documentation;
+                }
+                parameters.push_back(std::move(entry));
+            }
+            nlohmann::json entry = {
+                {"label", signature.label},
+                {"parameters", std::move(parameters)},
+            };
+            if (!signature.documentation.empty()) {
+                entry["documentation"] = signature.documentation;
+            }
+            signatures.push_back(std::move(entry));
+        }
+        sendResult(id,
+                   {{"signatures", std::move(signatures)},
+                    {"activeSignature", help->activeSignature},
+                    {"activeParameter", help->activeParameter}});
+    } catch (const std::exception &error) {
+        mTransport.log(std::string("signature help failed: ") + error.what());
+        emptyResult();
+    } catch (...) {
+        mTransport.log("signature help failed with unknown error");
         emptyResult();
     }
 }

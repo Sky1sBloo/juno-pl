@@ -70,8 +70,10 @@ target_sources(juno-pl-lsp-symbols
         FILE_SET CXX_MODULES
         FILES
             SymbolFeatures.cppm
+            SignatureHelp.cppm
     PRIVATE
         SymbolFeatures-impl.cpp
+        SignatureHelp-impl.cpp
 )
 target_link_libraries(juno-pl-lsp-symbols
     PUBLIC
@@ -86,3 +88,6 @@ target_link_libraries(juno-pl-lsp-symbols
         juno-pl-lsp-position
 )
 target_compile_features(juno-pl-lsp-symbols PUBLIC cxx_std_23)
+
+add_library(juno-pl-lsp-signature-help INTERFACE)
+target_link_libraries(juno-pl-lsp-signature-help INTERFACE juno-pl-lsp-symbols)
