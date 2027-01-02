@@ -137,13 +137,14 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/stage | Out-Null
-          Copy-Item "$env:BUILD_DIR\juno-pl.exe" dist/stage/
-          $lsp = Get-ChildItem -Path $env:BUILD_DIR -Recurse -Filter juno-pl-lsp.exe |
-            Select-Object -First 1
-          if (-not $lsp) {
-            throw "juno-pl-lsp.exe not found under $env:BUILD_DIR"
+          foreach ($name in @("juno-pl.exe", "juno-pl-lsp.exe")) {
+            $exe = Get-ChildItem -Path $env:BUILD_DIR -Recurse -Filter $name |
+              Select-Object -First 1
+            if (-not $exe) {
+              throw "$name not found under $env:BUILD_DIR"
+            }
+            Copy-Item $exe.FullName dist/stage/
           }
-          Copy-Item $lsp.FullName dist/stage/
           $refName = $env:GITHUB_REF_NAME -replace '/', '-'
           Compress-Archive -Path dist/stage/* `
             -DestinationPath "dist/juno-pl-$refName.zip"
