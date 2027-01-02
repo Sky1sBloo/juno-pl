@@ -84,8 +84,7 @@ Range rangeFor(const FeatureInput &input, const SourceFile &fallback,
     const int line = loc.line >= 0 ? loc.line : 0;
     const int startByte = loc.colStart >= 0 ? loc.colStart : 0;
     const int endByte = loc.colEnd >= startByte ? loc.colEnd : startByte;
-    const SourceFile *file =
-        sourceFileFor(input, fallback, loc.fileId);
+    const SourceFile *file = sourceFileFor(input, fallback, loc.fileId);
     const int startCharacter = toUtf16Column(file, line, startByte);
     const int endCharacter = toUtf16Column(file, line, endByte);
     return Range{Position{line, startCharacter},
@@ -295,8 +294,8 @@ std::optional<HoverResult> keywordHoverAt(const FeatureInput &input,
     return std::nullopt;
 }
 
-std::optional<DefinitionResult> importDefinitionAt(
-    const FeatureInput &input, const SourceFile &fallback) {
+std::optional<DefinitionResult> importDefinitionAt(const FeatureInput &input,
+                                                   const SourceFile &fallback) {
     (void)fallback;
     if (input.imports == nullptr || input.imports->empty()) {
         return std::nullopt;
@@ -335,14 +334,13 @@ std::optional<DefinitionResult> importDefinitionAt(
                     if (input.files != nullptr && edge.targetFileId >= 0 &&
                         static_cast<std::size_t>(edge.targetFileId) <
                             input.files->size()) {
-                        targetPath =
-                            (*input.files)[static_cast<std::size_t>(
-                                               edge.targetFileId)]
-                                .path;
+                        targetPath = (*input.files)[static_cast<std::size_t>(
+                                                        edge.targetFileId)]
+                                         .path;
                     }
                     if (targetPath.empty()) {
-                        targetPath = input.documentPath.parent_path() /
-                                     edge.path;
+                        targetPath =
+                            input.documentPath.parent_path() / edge.path;
                     }
                     return DefinitionResult{
                         std::move(targetPath),
@@ -368,8 +366,8 @@ std::optional<HoverResult> hoverAt(const FeatureInput &input) {
             const SourceFile fallback = fallbackSourceFile(input);
             const Range range = rangeFor(input, fallback, reference->loc);
             if (reference->symbol.has_value()) {
-                return HoverResult{
-                    userSymbolHover(input, *reference->symbol), range};
+                return HoverResult{userSymbolHover(input, *reference->symbol),
+                                   range};
             }
             if (reference->stdlib.has_value()) {
                 return HoverResult{
@@ -393,9 +391,9 @@ std::vector<DefinitionResult> definitionAt(const FeatureInput &input) {
                 return {};
             }
             const Symbol &symbol = *reference->symbol;
-            const SourceLocation &target =
-                symbol.declaredAt.isValid() ? symbol.declaredAt
-                                            : symbol.nameLoc;
+            const SourceLocation &target = symbol.declaredAt.isValid()
+                                               ? symbol.declaredAt
+                                               : symbol.nameLoc;
             if (!target.isValid()) {
                 return {};
             }
@@ -409,22 +407,21 @@ std::vector<DefinitionResult> definitionAt(const FeatureInput &input) {
                 if (input.files != nullptr && targetFileId >= 0 &&
                     static_cast<std::size_t>(targetFileId) <
                         input.files->size()) {
-                    path = (*input.files)[static_cast<std::size_t>(
-                                               targetFileId)]
-                               .path;
+                    path =
+                        (*input.files)[static_cast<std::size_t>(targetFileId)]
+                            .path;
                 }
             }
             if (path.empty()) {
                 path = input.documentPath;
             }
-            return {DefinitionResult{
-                std::move(path), rangeFor(input, fallback, target)}};
+            return {DefinitionResult{std::move(path),
+                                     rangeFor(input, fallback, target)}};
         }
     }
 
     const SourceFile fallback = fallbackSourceFile(input);
-    if (auto import = importDefinitionAt(input, fallback);
-        import.has_value()) {
+    if (auto import = importDefinitionAt(input, fallback); import.has_value()) {
         return {std::move(*import)};
     }
     return {};
