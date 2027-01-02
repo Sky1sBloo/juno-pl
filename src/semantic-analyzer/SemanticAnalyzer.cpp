@@ -870,6 +870,13 @@ bool SemanticAnalyzer::declare(Symbol symbol) {
     auto &scope = mScopes[static_cast<std::size_t>(mCurrentScope)];
     auto &symbols = scope.symbols;
     if (auto existing = symbols.find(symbol.name); existing != symbols.end()) {
+        // Multiple handlers may share the same event name: Vizzy emits each
+        // handler as its own thread. Keep the first event as the canonical
+        // symbol for completion, but let every handler declaration resolve to
+        // itself.
+        const bool duplicateEvent =
+            symbol.kind == Symbol::Kind::Event &&
+            existing->second.kind == Symbol::Kind::Event;
         // Still record the duplicate declaration at its own identifier so the
         // cursor resolves there, but point it at the original symbol.
         Reference reference;
@@ -877,9 +884,9 @@ bool SemanticAnalyzer::declare(Symbol symbol) {
         reference.loc = nameLoc;
         reference.kind = ReferenceKind::Declaration;
         reference.scopeIndex = mCurrentScope;
-        reference.symbol = existing->second;
+        reference.symbol = duplicateEvent ? symbol : existing->second;
         mReferences.push_back(std::move(reference));
-        if (mValidateUses) {
+        if (mValidateUses && !duplicateEvent) {
             mDiagnostics.emplace_back(
                 std::format("'{}' is already declared in this scope",
                             symbol.name),

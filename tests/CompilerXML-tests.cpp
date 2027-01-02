@@ -124,6 +124,25 @@ TEST_CASE("Compiler XML - built-in event mappings match metadata") {
     }
 }
 
+TEST_CASE("Compiler XML - multiple handlers for the same event become separate threads") {
+    const auto xml = compileSource(R"(
+program test;
+on start() {
+    do Game.display("first");
+}
+on start() {
+    do Game.display("second");
+}
+)");
+
+    const auto first = xml.find("<Event event=\"FlightStart\"");
+    CHECK(first != std::string::npos);
+    CHECK(xml.find("<Event event=\"FlightStart\"", first + 1) !=
+          std::string::npos);
+    CHECK(xml.find("<Constant text=\"first\" />") != std::string::npos);
+    CHECK(xml.find("<Constant text=\"second\" />") != std::string::npos);
+}
+
 TEST_CASE("Compiler XML - event start maps to FlightStart") {
     const auto xml = compileSource(R"(
 program test;
