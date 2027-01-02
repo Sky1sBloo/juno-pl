@@ -23,7 +23,9 @@ import junopl.config;
 import junopl.diagnostics.diagnostic;
 import junopl.diagnostics.sourcefile;
 import junopl.filesystemsource;
+import junopl.lsp.completion;
 import junopl.lsp.position;
+import junopl.lsp.symbols;
 import junopl.lsp.transport;
 import junopl.moduleloader;
 import junopl.overlaysource;
@@ -207,6 +209,32 @@ std::filesystem::path configStartDirectory(
 }
 }
 
+std::vector<std::string> sourceLinesFor(const std::string &text) {
+    std::vector<std::string> lines;
+    if (text.empty()) {
+        lines.emplace_back();
+        return lines;
+    }
+    std::size_t start = 0;
+    while (start < text.size()) {
+        const std::size_t end = text.find('\n', start);
+        const std::size_t stop = end == std::string::npos ? text.size() : end;
+        std::string line = text.substr(start, stop - start);
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        lines.push_back(std::move(line));
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    if (!text.empty() && text.back() == '\n') {
+        lines.emplace_back();
+    }
+    return lines;
+}
+
 Server::Server(Transport &transport) : mTransport(transport) {}
 
 int Server::run() {
@@ -300,6 +328,19 @@ void Server::handleRequest(const nlohmann::json &id, const std::string &method,
             {"capabilities",
              {
                  {"textDocumentSync", 1}, // TextDocumentSyncKind::Full
+                 {"completionProvider",
+                  {
+                      {"triggerCharacters", {".", "\"", "("}},
+                      {"resolveProvider", false},
+                  }},
+                 {"signatureHelpProvider",
+                  {
+                      {"triggerCharacters", {"(", ","}},
+                  }},
+                 {"documentSymbolProvider", true},
+                 {"foldingRangeProvider", true},
+                 {"hoverProvider", true},
+                 {"definitionProvider", true},
              }},
             {"serverInfo",
              {
@@ -308,6 +349,41 @@ void Server::handleRequest(const nlohmann::json &id, const std::string &method,
              }},
         };
         sendResult(id, std::move(result));
+        return;
+    }
+
+    if (method == "textDocument/completion") {
+        handleCompletion(id, params);
+        return;
+    }
+
+    if (method == "textDocument/signatureHelp") {
+        handleSignatureHelp(id, params);
+        return;
+    }
+
+    if (method == "textDocument/documentSymbol") {
+        handleDocumentSymbol(id, params);
+        return;
+    }
+
+    if (method == "textDocument/foldingRange") {
+        handleFoldingRange(id, params);
+        return;
+    }
+
+    if (method == "textDocument/hover") {
+        handlePositionRequest(id, params, false);
+        return;
+    }
+
+    if (method == "textDocument/definition") {
+        handlePositionRequest(id, params, true);
+        return;
+    }
+
+    if (method == "completionItem/resolve") {
+        sendResult(id, params);
         return;
     }
 
@@ -347,6 +423,630 @@ void Server::handleNotification(const std::string &method,
     if (method == "textDocument/didClose") {
         handleDidClose(params);
         return;
+    }
+}
+
+void Server::handleCompletion(const nlohmann::json &id,
+                              const nlohmann::json &params) {
+    auto emptyResult = [&]() {
+        sendResult(id, {{"isIncomplete", false}, {"items", nlohmann::json::array()}});
+    };
+    if (!params.is_object() || !params.contains("textDocument") ||
+        !params.at("textDocument").is_object() ||
+        !params.contains("position") || !params.at("position").is_object()) {
+        emptyResult();
+        return;
+    }
+    const auto &textDocument = params.at("textDocument");
+    if (!textDocument.contains("uri") || !textDocument.at("uri").is_string()) {
+        emptyResult();
+        return;
+    }
+    const auto &position = params.at("position");
+    if (!position.contains("line") || !position.at("line").is_number_integer() ||
+        !position.contains("character") ||
+        !position.at("character").is_number_integer()) {
+        emptyResult();
+        return;
+    }
+
+    const std::string uri = textDocument.at("uri").get<std::string>();
+    const auto parsedPath = pathFromUri(uri);
+    if (!parsedPath) {
+        emptyResult();
+        return;
+    }
+    const std::filesystem::path documentPath = normalizePath(*parsedPath);
+    const std::string key = documentPath.string();
+
+    std::string text;
+    if (const auto found = mDocuments.find(key); found != mDocuments.end()) {
+        text = found->second.text;
+    } else {
+        FileSystemSource fileSystem;
+        auto read = fileSystem.readText(documentPath);
+        if (!read.has_value()) {
+            emptyResult();
+            return;
+        }
+        text = *read;
+    }
+
+    const int lspLine = position.at("line").get<int>();
+    const int lspCharacter = position.at("character").get<int>();
+    const auto lines = sourceLinesFor(text);
+    if (lspLine < 0 || static_cast<std::size_t>(lspLine) >= lines.size()) {
+        emptyResult();
+        return;
+    }
+    const int byteColumn =
+        utf16ColumnToByte(lines, lspLine, std::max(0, lspCharacter));
+
+    try {
+        Config config;
+        const auto startDir =
+            mWorkspaceRoot ? *mWorkspaceRoot : documentPath.parent_path();
+        const auto configResult = loadConfig(startDir);
+        if (!configResult) {
+            mTransport.log("config error: " + configResult.error());
+        } else {
+            config = *configResult;
+        }
+
+        FileSystemSource fileSystem;
+        OverlaySource overlay(fileSystem);
+        for (const auto &[_, openDocument] : mDocuments) {
+            overlay.setText(openDocument.path, openDocument.text);
+        }
+        overlay.setText(documentPath, text);
+
+        ModuleLoader loader(overlay);
+        auto loadResult = loader.load(documentPath);
+
+        SemanticAnalyzer analyzer;
+        if (loadResult.root) {
+            analyzer.collect(*loadResult.root, loadResult.files,
+                             config.socketsMod);
+        }
+
+        int fileId = 0;
+        for (std::size_t i = 0; i < loadResult.files.size(); ++i) {
+            if (normalizePath(loadResult.files[i].path) == documentPath) {
+                fileId = static_cast<int>(i);
+                break;
+            }
+        }
+
+        CompletionInput input;
+        input.text = text;
+        input.documentPath = documentPath;
+        input.workspaceRoot = mWorkspaceRoot;
+        input.line = lspLine;
+        input.byteColumn = byteColumn;
+        input.socketsMod = config.socketsMod;
+        input.analyzer = &analyzer;
+        input.fileId = fileId;
+
+        const auto items = complete(input);
+        nlohmann::json jsonItems = nlohmann::json::array();
+        for (const auto &item : items) {
+            const int startChar =
+                byteColumnToUtf16(lines, item.replaceLine,
+                                  item.replaceStartByte);
+            const int endChar =
+                byteColumnToUtf16(lines, item.replaceLine, item.replaceEndByte);
+            jsonItems.push_back(
+                {{"label", item.label},
+                 {"kind", static_cast<int>(item.kind)},
+                 {"detail", item.detail},
+                 {"documentation", item.documentation},
+                 {"insertText", item.insertText},
+                 {"insertTextFormat", item.isSnippet ? 2 : 1},
+                 {"sortText", item.sortText},
+                 {"textEdit",
+                  {
+                      {"range",
+                       {
+                           {"start",
+                            {{"line", item.replaceLine},
+                             {"character", startChar}}},
+                           {"end",
+                            {{"line", item.replaceLine},
+                             {"character", endChar}}},
+                       }},
+                      {"newText", item.insertText},
+                  }}});
+        }
+        sendResult(id, {{"isIncomplete", false}, {"items", jsonItems}});
+    } catch (const std::exception &error) {
+        mTransport.log(std::string("completion failed: ") + error.what());
+        emptyResult();
+    } catch (...) {
+        mTransport.log("completion failed with unknown error");
+        emptyResult();
+    }
+}
+
+void Server::handleSignatureHelp(const nlohmann::json &id,
+                                 const nlohmann::json &params) {
+    auto emptyResult = [&]() { sendResult(id, nullptr); };
+    if (!params.is_object() || !params.contains("textDocument") ||
+        !params.at("textDocument").is_object() ||
+        !params.contains("position") || !params.at("position").is_object()) {
+        emptyResult();
+        return;
+    }
+    const auto &textDocument = params.at("textDocument");
+    if (!textDocument.contains("uri") || !textDocument.at("uri").is_string()) {
+        emptyResult();
+        return;
+    }
+    const auto &position = params.at("position");
+    if (!position.contains("line") || !position.at("line").is_number_integer() ||
+        !position.contains("character") ||
+        !position.at("character").is_number_integer()) {
+        emptyResult();
+        return;
+    }
+
+    const std::string uri = textDocument.at("uri").get<std::string>();
+    const auto parsedPath = pathFromUri(uri);
+    if (!parsedPath) {
+        emptyResult();
+        return;
+    }
+    const std::filesystem::path documentPath = normalizePath(*parsedPath);
+    const std::string key = documentPath.string();
+
+    std::string text;
+    if (const auto found = mDocuments.find(key); found != mDocuments.end()) {
+        text = found->second.text;
+    } else {
+        FileSystemSource fileSystem;
+        auto read = fileSystem.readText(documentPath);
+        if (!read.has_value()) {
+            emptyResult();
+            return;
+        }
+        text = *read;
+    }
+
+    const int lspLine = position.at("line").get<int>();
+    const int lspCharacter = position.at("character").get<int>();
+    const auto lines = sourceLinesFor(text);
+    if (lspLine < 0 || static_cast<std::size_t>(lspLine) >= lines.size()) {
+        emptyResult();
+        return;
+    }
+    const int byteColumn =
+        utf16ColumnToByte(lines, lspLine, std::max(0, lspCharacter));
+
+    try {
+        Config config;
+        const auto startDir =
+            mWorkspaceRoot ? *mWorkspaceRoot : documentPath.parent_path();
+        const auto configResult = loadConfig(startDir);
+        if (!configResult) {
+            mTransport.log("config error: " + configResult.error());
+        } else {
+            config = *configResult;
+        }
+
+        FileSystemSource fileSystem;
+        OverlaySource overlay(fileSystem);
+        for (const auto &[_, openDocument] : mDocuments) {
+            overlay.setText(openDocument.path, openDocument.text);
+        }
+        overlay.setText(documentPath, text);
+
+        ModuleLoader loader(overlay);
+        auto loadResult = loader.load(documentPath);
+
+        SemanticAnalyzer analyzer;
+        if (loadResult.root) {
+            analyzer.collect(*loadResult.root, loadResult.files,
+                             config.socketsMod);
+        }
+
+        int fileId = 0;
+        for (std::size_t i = 0; i < loadResult.files.size(); ++i) {
+            if (normalizePath(loadResult.files[i].path) == documentPath) {
+                fileId = static_cast<int>(i);
+                break;
+            }
+        }
+
+        FeatureInput input;
+        input.text = text;
+        input.documentPath = documentPath;
+        input.fileId = fileId;
+        input.line = lspLine;
+        input.byteColumn = byteColumn;
+        input.socketsMod = config.socketsMod;
+        input.analyzer = &analyzer;
+        input.files = &loadResult.files;
+        input.imports = &loadResult.imports;
+
+        const auto help = signatureHelpAt(input);
+        if (!help.has_value()) {
+            emptyResult();
+            return;
+        }
+
+        nlohmann::json signatures = nlohmann::json::array();
+        for (const auto &signature : help->signatures) {
+            nlohmann::json parameters = nlohmann::json::array();
+            for (const auto &parameter : signature.parameters) {
+                nlohmann::json entry = {{"label", parameter.label}};
+                if (!parameter.documentation.empty()) {
+                    entry["documentation"] = parameter.documentation;
+                }
+                parameters.push_back(std::move(entry));
+            }
+            nlohmann::json entry = {
+                {"label", signature.label},
+                {"parameters", std::move(parameters)},
+            };
+            if (!signature.documentation.empty()) {
+                entry["documentation"] = signature.documentation;
+            }
+            signatures.push_back(std::move(entry));
+        }
+        sendResult(id,
+                   {{"signatures", std::move(signatures)},
+                    {"activeSignature", help->activeSignature},
+                    {"activeParameter", help->activeParameter}});
+    } catch (const std::exception &error) {
+        mTransport.log(std::string("signature help failed: ") + error.what());
+        emptyResult();
+    } catch (...) {
+        mTransport.log("signature help failed with unknown error");
+        emptyResult();
+    }
+}
+
+void Server::handleDocumentSymbol(const nlohmann::json &id,
+                                  const nlohmann::json &params) {
+    auto emptyResult = [&]() { sendResult(id, nlohmann::json::array()); };
+    if (!params.is_object() || !params.contains("textDocument") ||
+        !params.at("textDocument").is_object()) {
+        emptyResult();
+        return;
+    }
+    const auto &textDocument = params.at("textDocument");
+    if (!textDocument.contains("uri") || !textDocument.at("uri").is_string()) {
+        emptyResult();
+        return;
+    }
+
+    const std::string uri = textDocument.at("uri").get<std::string>();
+    const auto parsedPath = pathFromUri(uri);
+    if (!parsedPath) {
+        emptyResult();
+        return;
+    }
+    const std::filesystem::path documentPath = normalizePath(*parsedPath);
+    const std::string key = documentPath.string();
+
+    std::string text;
+    if (const auto found = mDocuments.find(key); found != mDocuments.end()) {
+        text = found->second.text;
+    } else {
+        FileSystemSource fileSystem;
+        auto read = fileSystem.readText(documentPath);
+        if (!read.has_value()) {
+            emptyResult();
+            return;
+        }
+        text = *read;
+    }
+
+    auto rangeToJson = [](const Range &range) {
+        return nlohmann::json{
+            {"start",
+             {{"line", range.start.line},
+              {"character", range.start.character}}},
+            {"end",
+             {{"line", range.end.line},
+              {"character", range.end.character}}},
+        };
+    };
+
+    try {
+        FileSystemSource fileSystem;
+        OverlaySource overlay(fileSystem);
+        for (const auto &[_, openDocument] : mDocuments) {
+            overlay.setText(openDocument.path, openDocument.text);
+        }
+        overlay.setText(documentPath, text);
+
+        ModuleLoader loader(overlay);
+        auto loadResult = loader.load(documentPath);
+
+        int fileId = 0;
+        for (std::size_t i = 0; i < loadResult.files.size(); ++i) {
+            if (normalizePath(loadResult.files[i].path) == documentPath) {
+                fileId = static_cast<int>(i);
+                break;
+            }
+        }
+
+        FeatureInput input;
+        input.text = text;
+        input.documentPath = documentPath;
+        input.fileId = fileId;
+        input.root = loadResult.root.get();
+        input.files = &loadResult.files;
+
+        const auto symbols = documentSymbols(input);
+        auto symbolToJson = [&](const auto &self,
+                                const DocumentSymbolResult &symbol)
+            -> nlohmann::json {
+            nlohmann::json entry = {
+                {"name", symbol.name},
+                {"kind", static_cast<int>(symbol.kind)},
+                {"range", rangeToJson(symbol.range)},
+                {"selectionRange", rangeToJson(symbol.selectionRange)},
+            };
+            if (!symbol.detail.empty()) {
+                entry["detail"] = symbol.detail;
+            }
+            if (!symbol.children.empty()) {
+                nlohmann::json children = nlohmann::json::array();
+                for (const auto &child : symbol.children) {
+                    children.push_back(self(self, child));
+                }
+                entry["children"] = std::move(children);
+            }
+            return entry;
+        };
+
+        nlohmann::json items = nlohmann::json::array();
+        for (const auto &symbol : symbols) {
+            items.push_back(symbolToJson(symbolToJson, symbol));
+        }
+        sendResult(id, std::move(items));
+    } catch (const std::exception &error) {
+        mTransport.log(std::string("document symbols failed: ") +
+                       error.what());
+        emptyResult();
+    } catch (...) {
+        mTransport.log("document symbols failed with unknown error");
+        emptyResult();
+    }
+}
+
+void Server::handleFoldingRange(const nlohmann::json &id,
+                                const nlohmann::json &params) {
+    auto emptyResult = [&]() { sendResult(id, nlohmann::json::array()); };
+    if (!params.is_object() || !params.contains("textDocument") ||
+        !params.at("textDocument").is_object()) {
+        emptyResult();
+        return;
+    }
+    const auto &textDocument = params.at("textDocument");
+    if (!textDocument.contains("uri") || !textDocument.at("uri").is_string()) {
+        emptyResult();
+        return;
+    }
+
+    const std::string uri = textDocument.at("uri").get<std::string>();
+    const auto parsedPath = pathFromUri(uri);
+    if (!parsedPath) {
+        emptyResult();
+        return;
+    }
+    const std::filesystem::path documentPath = normalizePath(*parsedPath);
+    const std::string key = documentPath.string();
+
+    std::string text;
+    if (const auto found = mDocuments.find(key); found != mDocuments.end()) {
+        text = found->second.text;
+    } else {
+        FileSystemSource fileSystem;
+        auto read = fileSystem.readText(documentPath);
+        if (!read.has_value()) {
+            emptyResult();
+            return;
+        }
+        text = *read;
+    }
+
+    try {
+        FileSystemSource fileSystem;
+        OverlaySource overlay(fileSystem);
+        for (const auto &[_, openDocument] : mDocuments) {
+            overlay.setText(openDocument.path, openDocument.text);
+        }
+        overlay.setText(documentPath, text);
+
+        ModuleLoader loader(overlay);
+        auto loadResult = loader.load(documentPath);
+
+        int fileId = 0;
+        for (std::size_t i = 0; i < loadResult.files.size(); ++i) {
+            if (normalizePath(loadResult.files[i].path) == documentPath) {
+                fileId = static_cast<int>(i);
+                break;
+            }
+        }
+
+        FeatureInput input;
+        input.text = text;
+        input.documentPath = documentPath;
+        input.fileId = fileId;
+        input.root = loadResult.root.get();
+        input.files = &loadResult.files;
+
+        const auto ranges = foldingRanges(input);
+        nlohmann::json items = nlohmann::json::array();
+        for (const auto &range : ranges) {
+            nlohmann::json entry = {
+                {"startLine", range.startLine},
+                {"endLine", range.endLine},
+            };
+            if (!range.kind.empty()) {
+                entry["kind"] = range.kind;
+            }
+            items.push_back(std::move(entry));
+        }
+        sendResult(id, std::move(items));
+    } catch (const std::exception &error) {
+        mTransport.log(std::string("folding ranges failed: ") + error.what());
+        emptyResult();
+    } catch (...) {
+        mTransport.log("folding ranges failed with unknown error");
+        emptyResult();
+    }
+}
+
+void Server::handlePositionRequest(const nlohmann::json &id,
+                                   const nlohmann::json &params,
+                                   bool definition) {
+    auto emptyResult = [&]() { sendResult(id, nullptr); };
+    if (!params.is_object() || !params.contains("textDocument") ||
+        !params.at("textDocument").is_object() ||
+        !params.contains("position") || !params.at("position").is_object()) {
+        emptyResult();
+        return;
+    }
+    const auto &textDocument = params.at("textDocument");
+    if (!textDocument.contains("uri") || !textDocument.at("uri").is_string()) {
+        emptyResult();
+        return;
+    }
+    const auto &position = params.at("position");
+    if (!position.contains("line") || !position.at("line").is_number_integer() ||
+        !position.contains("character") ||
+        !position.at("character").is_number_integer()) {
+        emptyResult();
+        return;
+    }
+
+    const std::string uri = textDocument.at("uri").get<std::string>();
+    const auto parsedPath = pathFromUri(uri);
+    if (!parsedPath) {
+        emptyResult();
+        return;
+    }
+    const std::filesystem::path documentPath = normalizePath(*parsedPath);
+    const std::string key = documentPath.string();
+
+    std::string text;
+    if (const auto found = mDocuments.find(key); found != mDocuments.end()) {
+        text = found->second.text;
+    } else {
+        FileSystemSource fileSystem;
+        auto read = fileSystem.readText(documentPath);
+        if (!read.has_value()) {
+            emptyResult();
+            return;
+        }
+        text = *read;
+    }
+
+    const int lspLine = position.at("line").get<int>();
+    const int lspCharacter = position.at("character").get<int>();
+    const auto lines = sourceLinesFor(text);
+    if (lspLine < 0 || static_cast<std::size_t>(lspLine) >= lines.size()) {
+        emptyResult();
+        return;
+    }
+    const int byteColumn =
+        utf16ColumnToByte(lines, lspLine, std::max(0, lspCharacter));
+
+    auto rangeToJson = [](const Range &range) {
+        return nlohmann::json{
+            {"start",
+             {{"line", range.start.line},
+              {"character", range.start.character}}},
+            {"end",
+             {{"line", range.end.line},
+              {"character", range.end.character}}},
+        };
+    };
+
+    try {
+        Config config;
+        const auto startDir =
+            mWorkspaceRoot ? *mWorkspaceRoot : documentPath.parent_path();
+        const auto configResult = loadConfig(startDir);
+        if (!configResult) {
+            mTransport.log("config error: " + configResult.error());
+        } else {
+            config = *configResult;
+        }
+
+        FileSystemSource fileSystem;
+        OverlaySource overlay(fileSystem);
+        for (const auto &[_, openDocument] : mDocuments) {
+            overlay.setText(openDocument.path, openDocument.text);
+        }
+        overlay.setText(documentPath, text);
+
+        ModuleLoader loader(overlay);
+        auto loadResult = loader.load(documentPath);
+
+        SemanticAnalyzer analyzer;
+        if (loadResult.root) {
+            analyzer.collect(*loadResult.root, loadResult.files,
+                             config.socketsMod);
+        }
+
+        int fileId = 0;
+        for (std::size_t i = 0; i < loadResult.files.size(); ++i) {
+            if (normalizePath(loadResult.files[i].path) == documentPath) {
+                fileId = static_cast<int>(i);
+                break;
+            }
+        }
+
+        FeatureInput input;
+        input.text = text;
+        input.documentPath = documentPath;
+        input.fileId = fileId;
+        input.line = lspLine;
+        input.byteColumn = byteColumn;
+        input.analyzer = &analyzer;
+        input.files = &loadResult.files;
+        input.imports = &loadResult.imports;
+
+        if (!definition) {
+            const auto hover = hoverAt(input);
+            if (!hover.has_value()) {
+                emptyResult();
+                return;
+            }
+            sendResult(id,
+                       {{"contents",
+                         {
+                             {"kind", "markdown"},
+                             {"value", hover->markdown},
+                         }},
+                        {"range", rangeToJson(hover->range)}});
+            return;
+        }
+
+        const auto definitions = definitionAt(input);
+        if (definitions.empty()) {
+            emptyResult();
+            return;
+        }
+        nlohmann::json locations = nlohmann::json::array();
+        for (const auto &result : definitions) {
+            locations.push_back(
+                {{"uri", pathToUri(result.path)},
+                 {"range", rangeToJson(result.range)}});
+        }
+        sendResult(id, locations);
+    } catch (const std::exception &error) {
+        mTransport.log(std::string(definition ? "definition" : "hover") +
+                       " failed: " + error.what());
+        emptyResult();
+    } catch (...) {
+        mTransport.log(std::string(definition ? "definition" : "hover") +
+                       " failed with unknown error");
+        emptyResult();
     }
 }
 

@@ -39,6 +39,17 @@ class Server {
     void handleDidOpen(const nlohmann::json &params);
     void handleDidChange(const nlohmann::json &params);
     void handleDidClose(const nlohmann::json &params);
+    void handleCompletion(const nlohmann::json &id,
+                          const nlohmann::json &params);
+    void handleSignatureHelp(const nlohmann::json &id,
+                             const nlohmann::json &params);
+    void handleDocumentSymbol(const nlohmann::json &id,
+                              const nlohmann::json &params);
+    void handleFoldingRange(const nlohmann::json &id,
+                            const nlohmann::json &params);
+    void handlePositionRequest(const nlohmann::json &id,
+                               const nlohmann::json &params,
+                               bool definition);
     void scheduleAnalysis(const std::string &pathKey);
     void flushDueAnalyses();
     void flushAllPendingAnalyses();
